@@ -1,0 +1,60 @@
+---
+name: lead
+description: Use when the owner types /lead, or opens a new session to take over as the single lead session that manages all other agent sessions - it names the session with a timestamp, reads the project's lead file, records itself as the current lead, tells every running worker where to report, takes over the open work, and at about 100 steps hands over to the next lead the owner opens. Also use when sessions overlap, two sessions both act as lead, or workers do not know whom to report to.
+license: MIT
+metadata:
+  author: philipgierszal
+  compatibility: Requires Git and Python 3.10+ only for repository checks; the guidance itself bundles no scripts. Needs a host that can list, message, start and archive sessions (for example Claude Code desktop session tools) and a Git repository that holds the lead file. Starting sessions may be allowed only in sessions the owner opened; this skill is built around that limit.
+---
+
+# Lead
+
+There is **one lead session at a time**. The owner talks to the lead; the lead registers asks, starts and steers worker sessions, asks the owner every question, and relays results. Workers never act as leads. Overlapping leads cause duplicate work, lost answers and confusion, so the whole design is about there being exactly one, and about handing over cleanly.
+
+**Why the owner opens each lead.** Some hosts let only a session the owner opened start other sessions, and only in a turn the owner's own message began. A lead started by another session then cannot start workers and stalls. So the old lead never starts its successor: it saves everything and asks the owner to open a new session and type `/lead`. That costs the owner one tap and one word.
+
+## The lead file
+
+The project names one lead file in Git (Optiguard: `optiguard-procesy/docs/prowadzacy.md`). It holds:
+
+- **Current lead:** the session's title, its id and the time it took over.
+- **Running workers:** title, id, the ask they serve, what they wait on.
+- **Waiting on the owner:** each open question with its options.
+- **Next:** the ordered queue.
+- **Hand-over log:** one line per lead with its start and end time.
+
+No personal data and no secrets go in it; people appear as their IDs. Workers read it to find the lead instead of remembering an id.
+
+## Taking over (`/lead`)
+
+1. **Name the session** `Lead YYYY-MM-DD HH:MM` (local time), using the host's rename tool.
+2. **Read** the lead file, the asks register's open rows, and the previous lead's last notes.
+3. **Record yourself** as the current lead in the lead file. Close the previous lead's line in the hand-over log, then commit and push at once.
+4. **Tell every running worker** in the file (and any other live session that reports to a lead): "The lead is now <title> (<id>); report here." Use the host's message tool.
+5. **Archive the old lead sessions** once their open work is in the file, if the owner allowed it. Never archive a worker that is still running.
+6. **Report to the owner** in five lines or fewer: you are the lead, what is in progress, what waits on them. Ask any waiting question as a pop-up.
+
+## Leading
+
+- **One home.** Every ask goes to the register first. Every worker gets a brief and its row. The lead file shows who does what.
+- **Starts.** Only the lead starts workers, in turns that begin with the owner's message. A worker at its step limit asks the lead; the lead starts the successor in its next owner turn without asking the owner.
+- **Questions.** Workers never open pop-ups; they send questions to the lead, and the lead asks them as pop-ups and sends the answers back, quoting the owner.
+- **Releases.** Production releases go through the lead, each with the owner's yes and the minute announced.
+- **Verification.** A separate read-only session sets "done, verified", never the builder.
+- **Keep the file current** whenever a worker starts, ends or waits, and push it.
+
+## Handing over (about 100 steps, or the context budget)
+
+1. Bring the lead file fully up to date: running workers, waiting questions, the queue, and what you were doing.
+2. Commit and push it.
+3. Send the owner one notice: "Lead full. Open a new session and type /lead." On a phone, use a push notification if the host has one.
+4. Keep answering until the new lead has recorded itself in the file, then stop acting. From then on, pass anything that reaches you to the new lead.
+
+## Common mistakes
+
+| Mistake | Instead |
+| --- | --- |
+| The old lead starts its successor | The owner opens it with /lead; a session-started lead cannot start workers |
+| Two sessions both route work | Only the session named in the lead file leads; others forward to it |
+| Workers remember an old lead id | Workers read the lead file before messaging |
+| A side session opens a pop-up | It sends the question to the lead |
