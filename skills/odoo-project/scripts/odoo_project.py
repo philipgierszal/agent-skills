@@ -31,8 +31,10 @@ DEFAULT_CONFIG = Path('.agents') / 'odoo-project.json'
 POLICY = {
     'task_create': 'auto', 'task_update': 'auto', 'task_comment': 'auto', 'time_log': 'auto',
     'milestone_create': 'auto', 'milestone_update': 'auto', 'project_status': 'auto',
+    'task_archive': 'auto', 'project_archive': 'owner',
     'project_create': 'owner', 'project_settings': 'owner', 'member_change': 'owner', 'delete': 'deny',
 }
+REVIEW_STATES = ('02_changes_requested', '03_approved')  # 01_in_progress is Odoo's default for every open task
 LIMITS = {'wip_per_user': 3, 'update_every_days': 7, 'blocked_days': 3, 'stale_days': 7}
 # no e-mail from agent writes: no "you have been assigned" notice, no auto-subscription of the agent
 QUIET = {'mail_auto_subscribe_no_notify': True, 'mail_create_nosubscribe': True, 'mail_notify_force_send': False}
@@ -130,7 +132,7 @@ def connect(config, name):
     if expected := env.get('expected_login'):
         if info.get('username') != expected:
             raise OdooError('logged in as %r, expected the agent login %r' % (info.get('username'), expected))
-    odoo.uid, odoo.env_name, odoo.env = info['uid'], name, env
+    odoo.uid, odoo.env_name, odoo.env, odoo.login = info['uid'], name, env, info.get('username')
     config['policy'].update(env.get('policy', {}))  # e.g. a sandbox lets agents create projects
     config['policy']['delete'] = 'deny'
     return odoo
@@ -138,21 +140,26 @@ def connect(config, name):
 
 # --- policy, read-back, audit -------------------------------------------------------------------------------------
 
-def guard(config, action, approval):
+def guard(config, action, approval, odoo=None):
     mode = config['policy'].get(action, 'deny')
+    error = None
     if mode == 'deny':
-        raise OdooError('refused: %s is denied by policy' % action)
-    if mode == 'owner' and not (approval or '').strip():
-        raise OdooError('refused: %s needs the owner\'s yes; pass --owner-approved "<the owner\'s words>"' % action)
+        error = 'refused: %s is denied by policy' % action
+    elif mode == 'owner' and not (approval or '').strip():
+        error = 'refused: %s needs the owner\'s yes; pass --owner-approved "<the owner\'s words>"' % action
+    if error:
+        if odoo is not None:
+            audit(config, odoo, action, None, [], {}, approval, None, refused=True, error=error)
+        raise OdooError(error)
     return mode
 
 
-def audit(config, odoo, action, model, ids, values, approval, readback):
+def audit(config, odoo, action, model, ids, values, approval, readback, refused=False, error=None):
     path = Path(config.get('audit_log') or '~/.odoo-project/audit.jsonl').expanduser()
     path.parent.mkdir(parents=True, exist_ok=True)
     row = {'at': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'env': odoo.env_name,
            'uid': odoo.uid, 'action': action, 'model': model, 'ids': ids, 'values': values,
-           'owner_approved': approval or None, 'readback_ok': readback}
+           'owner_approved': approval or None, 'readback_ok': readback, 'refused': refused, 'error': error}
     with path.open('a', encoding='utf-8') as handle:
         handle.write(json.dumps(row, ensure_ascii=False, default=str) + '\n')
 
@@ -173,13 +180,18 @@ def same(expected, actual):
 
 def write(config, odoo, action, model, values, record_id=None, approval=None):
     """Create (no ``record_id``) or update one record under the policy, read it back, audit it."""
-    guard(config, action, approval)
-    if record_id is None:
-        record_id = odoo.kw(model, 'create', [values], context=QUIET)[0]
-    else:
-        odoo.kw(model, 'write', [record_id], values, context=QUIET)
+    guard(config, action, approval, odoo)
+    try:
+        if record_id is None:
+            record_id = odoo.kw(model, 'create', [values], context=QUIET)[0]
+        else:
+            odoo.kw(model, 'write', [record_id], values, context=QUIET)
+    except Exception as error:
+        audit(config, odoo, action, model, [record_id] if record_id else [], values, approval, False,
+              error=str(error)[:400])
+        raise
     checked = {k: v for k, v in values.items() if not k.startswith('description') and k != 'body'}
-    back = odoo.kw(model, 'read', [record_id], list(checked)) if checked else [{}]
+    back = odoo.kw(model, 'read', [record_id], list(checked), context={'active_test': False}) if checked else [{}]
     wrong = sorted(k for k, v in checked.items() if not same(v, back[0].get(k)))
     audit(config, odoo, action, model, [record_id], values, approval, not wrong)
     if wrong:
@@ -189,7 +201,7 @@ def write(config, odoo, action, model, values, record_id=None, approval=None):
 
 def note(config, odoo, model, record_id, text, approval=None):
     """An internal note in the chatter (never an e-mail to followers)."""
-    guard(config, 'task_comment', approval)
+    guard(config, 'task_comment', approval, odoo)
     body = '<p>%s</p>' % html.escape(text).replace('\n', '<br/>')
     message = odoo.kw(model, 'message_post', [record_id], body=body, body_is_html=True,
                       message_type='comment', subtype_xmlid='mail.mt_note', context=QUIET)
@@ -266,6 +278,9 @@ def task_findings(rows, limits, today, backlog):
             findings.append(('amber', label, 'waiting on a dependency for over %s days' % limits['blocked_days']))
         elif age_days(row.get('write_date'), today) > limits['stale_days'] and stage not in backlog:
             findings.append(('info', label, 'untouched for over %s days' % limits['stale_days']))
+        if row.get('state') in REVIEW_STATES and stage in backlog:
+            findings.append(('amber', label, 'state %s but stage %r: move the stage or reset the state'
+                             % (row['state'], stage)))
         if stage not in backlog:
             for user in row.get('user_ids') or []:
                 wip[user] = wip.get(user, 0) + 1
@@ -297,6 +312,8 @@ def rag(findings):
 
 def health(odoo, args, config):
     today = dt.date.today()
+    if args.project in config.get('template_projects', []):
+        return {'project': args.project, 'template': True, 'suggested_status': None, 'findings': []}
     data = project(odoo, args)
     args.open, args.assignee, args.stage, args.search, args.limit = True, None, None, None, 2000
     backlog = set(config.get('backlog_stages', []))
@@ -377,13 +394,44 @@ def project_settings(odoo, args, config):
                              args.owner_approved)}
 
 
+def archive(odoo, args, config):
+    """Archive (never delete) a task or a project; a project needs the owner's yes by default."""
+    if bool(args.task) == bool(args.project):
+        raise OdooError('archive needs exactly one of --task or --project')
+    action, model, rid = (('task_archive', 'project.task', args.task) if args.task
+                          else ('project_archive', 'project.project', args.project))
+    return {'archived': write(config, odoo, action, model, {'active': False}, rid, args.owner_approved)}
+
+
+def members(odoo, args, config):
+    """Follow or unfollow a project (its members for internal visibility); never notifies by e-mail."""
+    guard(config, 'member_change', args.owner_approved, odoo)
+    partner = lambda ids: [u['partner_id'][0] for u in odoo.kw('res.users', 'read', ids, ['partner_id'])]  # noqa: E731
+    add, remove = partner(args.add or []), partner(args.remove or [])
+    if add:
+        odoo.kw('project.project', 'message_subscribe', [args.project], partner_ids=add, context=QUIET)
+    if remove:
+        odoo.kw('project.project', 'message_unsubscribe', [args.project], partner_ids=remove, context=QUIET)
+    now = set(odoo.kw('project.project', 'read', [args.project], ['message_partner_ids'])[0]['message_partner_ids'])
+    ok = set(add) <= now and not set(remove) & now
+    audit(config, odoo, 'member_change', 'project.project', [args.project], {'add': add, 'remove': remove},
+          args.owner_approved, ok)
+    if not ok:
+        raise OdooError('read-back differs on project %s followers' % args.project)
+    return {'project': args.project, 'follower_partners': sorted(now)}
+
+
 def create_project(odoo, args, config):
-    guard(config, 'project_create', args.owner_approved)
+    guard(config, 'project_create', args.owner_approved, odoo)
     if args.template:
         new = odoo.kw('project.project', 'copy', [args.template], {'name': args.name}, context=QUIET)
         new_id = new[0] if isinstance(new, list) else new
+        back = odoo.kw('project.project', 'read', [new_id], ['name', 'allow_milestones', 'allow_task_dependencies'])
+        ok = bool(back) and back[0]['name'] == args.name
         audit(config, odoo, 'project_create', 'project.project', [new_id], {'template': args.template,
-              'name': args.name}, args.owner_approved, True)
+              'name': args.name}, args.owner_approved, ok)
+        if not ok:
+            raise OdooError('read-back differs on project %s: name' % new_id)
         return {'project': new_id}
     values = {'name': args.name, 'allow_milestones': True, 'allow_task_dependencies': True}
     return {'project': write(config, odoo, 'project_create', 'project.project', values, approval=args.owner_approved)}
@@ -456,6 +504,13 @@ def parser():
     settings.add_argument('--dependencies', choices=['on', 'off'])
     settings.add_argument('--description', help='project description (charter or link to it)')
     settings.add_argument('--name', help='rename the project')
+    shelf = sub.add_parser('archive')
+    shelf.add_argument('--task', type=int)
+    shelf.add_argument('--project', type=int)
+    team = sub.add_parser('members')
+    team.add_argument('--project', type=int, required=True)
+    team.add_argument('--add', type=int, action='append', help='res.users id to add as follower')
+    team.add_argument('--remove', type=int, action='append', help='res.users id to remove')
     new = sub.add_parser('create-project')
     new.add_argument('--name', required=True)
     new.add_argument('--template', type=int, help='copy this project (stages, tasks, settings)')
@@ -464,8 +519,8 @@ def parser():
 
 READS = {'projects': projects, 'project': project, 'tasks': tasks, 'task': task}
 WITH_CONFIG = {'health': health, 'create-task': create_task, 'update-task': update_task, 'comment': comment,
-          'log-time': log_time, 'milestone': milestone, 'status': status, 'project-settings': project_settings,
-               'create-project': create_project}
+               'log-time': log_time, 'milestone': milestone, 'status': status, 'project-settings': project_settings,
+               'archive': archive, 'members': members, 'create-project': create_project}
 
 
 def run(argv=None):
@@ -473,17 +528,29 @@ def run(argv=None):
     config = load_config(args.config)
     odoo = connect(config, args.env)
     if args.command == 'whoami':
-        return {'env': odoo.env_name, 'url': odoo.url, 'uid': odoo.uid}
+        return {'env': odoo.env_name, 'url': odoo.url, 'uid': odoo.uid, 'login': odoo.login}
+    if args.command == 'projects':
+        rows = projects(odoo, args)
+        for row in rows:
+            row['template'] = row['id'] in config.get('template_projects', [])
+        return rows
     if args.command in READS:
         return READS[args.command](odoo, args)
     return WITH_CONFIG[args.command](odoo, args, config)
 
 
 def main(argv=None):
+    """JSON on stdout, or {"error": ...} on stderr with exit code 2, whatever the console's encoding."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, 'reconfigure'):
+            stream.reconfigure(encoding='utf-8')
     try:
         result = run(argv)
-    except OdooError as error:
-        print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr)
+    except SystemExit:
+        raise
+    except Exception as error:  # every failure is machine-readable; OdooError messages are already plain
+        text = str(error) if isinstance(error, OdooError) else '%s: %s' % (type(error).__name__, error)
+        print(json.dumps({'error': text}, ensure_ascii=False), file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=1, default=str))
     return 0

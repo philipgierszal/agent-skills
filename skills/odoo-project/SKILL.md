@@ -21,7 +21,7 @@ Drive Odoo Project with `scripts/odoo_project.py`. Follow the `project-managemen
 
 ```text
 python scripts/odoo_project.py [--config C] [--env E] [--owner-approved "<owner's words>"] <command> ...
-  whoami                                   which environment and Odoo user the session is
+  whoami                                   environment, Odoo user id and login of the session
   projects [--all]                         active projects with stage, manager, last status
   project --project P                      one project: settings, stages, milestones, last 3 status updates
   tasks [--project P] [--assignee U] [--stage S] [--open] [--search T] [--limit N]
@@ -36,17 +36,20 @@ python scripts/odoo_project.py [--config C] [--env E] [--owner-approved "<owner'
   status --project P --name N --status on_track|at_risk|off_track|on_hold|done --progress PCT --body TEXT
   project-settings --project P [--milestones on|off] [--dependencies on|off] [--description TEXT] [--name N]
                                            owner's yes required by default
+  members --project P [--add U ...] [--remove U ...]   project followers; owner's yes by default
+  archive (--task T | --project P)         archive, never delete; a project needs the owner's yes by default
   create-project --name N [--template P]   owner's yes required by default
 ```
 
-Output is JSON on stdout; a refusal or Odoo error is JSON on stderr with exit code 2.
+Output is UTF-8 JSON on stdout on any console; every failure (refusal, Odoo error, network, missing credential) is `{"error": ...}` on stderr with exit code 2. Refusals and failed writes are audited too. `projects` marks the configured `template_projects`; `health` skips them.
 
 ## Policy (built in; the configuration may tighten or, per environment, loosen it)
 
 | Action | Default | Meaning |
 | --- | --- | --- |
 | task create / update / comment, time log, milestone create / update, project status | `auto` | written, read back, audited |
-| project create, project settings, member change | `owner` | refused unless `--owner-approved` quotes the owner's words, which go into the audit log |
+| task archive | `auto` | written, read back, audited |
+| project create, project settings, member change, project archive | `owner` | refused unless `--owner-approved` quotes the owner's words, which go into the audit log |
 | delete (any record) | `deny` | always refused; cancel a task (`--state 1_canceled`) or archive instead |
 
 A sandbox environment (for example a staging copy) may set `"policy": {"project_create": "auto"}` in its environment block. Delete stays denied everywhere.

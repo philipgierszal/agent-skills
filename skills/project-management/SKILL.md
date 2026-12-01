@@ -39,7 +39,7 @@ Every open task has: **one owner** (a person, or the agent named in the task), a
 
 Default tolerances (the charter may override): time ±15 % of appetite per milestone, effort ±20 %, scope: nothing added or dropped without approval, quality: the definition of done is never relaxed, risk: any new high risk escalates.
 
-- **Alone, inside tolerance and reversible:** breaking work into tasks, ordering within a milestone, assigning among agents, stages and tags, re-planning inside tolerance, RAID entries, comments, logging time, closing a task whose acceptance check passed and was verified.
+- **Alone, inside tolerance and reversible:** breaking work into tasks, ordering within a milestone, assigning among agents, stages and tags, re-planning inside tolerance, RAID entries, comments, logging time where the site profile allows it, closing a task whose acceptance check passed and was verified.
 - **Owner decides (one pop-up, recommendation first):** a forecast breach of any tolerance, a milestone date or gate criterion change, a gate outcome, new or changed requirements, creating a project or changing its members, any production change outside a pre-approved standard change, anything irreversible, anything sent outside the company, spending, and "done, verified" when the site profile reserves it.
 - **Escalate at once:** a legal, security or data-protection risk, two agents' results in conflict, or a result the agent cannot verify.
 - **Never:** delete tracker records (archive or cancel instead), send e-mail from tracker writes, or report status in prose instead of the tracker.

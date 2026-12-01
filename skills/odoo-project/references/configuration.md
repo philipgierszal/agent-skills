@@ -7,6 +7,7 @@ A JSON file with no secrets. Default `.agents/odoo-project.json` (relative to th
   "default_environment": "staging",
   "audit_log": "~/.odoo-project/audit.jsonl",
   "backlog_stages": ["To do", "Done", "Cancelled"],
+  "template_projects": [3, 7],
   "limits": {"wip_per_user": 3, "update_every_days": 7, "blocked_days": 3, "stale_days": 7},
   "policy": {},
   "environments": {
@@ -37,5 +38,7 @@ A JSON file with no secrets. Default `.agents/odoo-project.json` (relative to th
 | `credential.provider` | `keepass`: imports `keepass_access.read_login(service, entry_uuid=…)` from `adapter_dir` (the workstation's KeePassXC adapter; see `keepassxc-agent-secrets`), held in memory only. `env`: reads `login_var` and `password_var` from the environment (sandboxes only). `prompt`: asks for the password interactively. |
 | `policy` (top level and per environment) | Overrides of the action modes `auto` / `owner` / `deny`; per-environment values win; `delete` is always `deny`. |
 | `limits` | WIP per user, days between status updates, days a task may wait on a dependency, days before an untouched task is flagged. |
+| `template_projects` | Project ids that are templates: `projects` marks them, `health` skips them. |
+| `policy.time_log` | Set to `deny` where agents must not log time (for example when the agents' user has no employee). |
 | `backlog_stages` | Stage names that do not count as work in progress and are not flagged as stale (backlog, done, cancelled). |
 | `audit_log` | Append-only JSON lines: time, environment, user, action, model, ids, values, the owner's quoted approval, read-back result. |

@@ -93,5 +93,72 @@ class HealthTests(unittest.TestCase):
         self.assertEqual(op.rag(op.project_findings(project, LIMITS, TODAY)), "on_track")
 
 
+
+class OutputAndAuditTests(unittest.TestCase):
+    """Z-1014 / Z-1015: errors are JSON with exit 2 on any console encoding; refusals reach the audit log."""
+
+    def run_script(self, *argv, env_extra=None):
+        import os
+        import subprocess
+        import sys
+
+        env = {**os.environ, "PYTHONIOENCODING": "cp1252", **(env_extra or {})}
+        env.pop("PYTHONUTF8", None)
+        return subprocess.run([sys.executable, str(SCRIPT), *argv], capture_output=True, env=env)
+
+    def test_polish_error_is_json_exit_2_on_cp1252(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "c.json"
+            path.write_text(json.dumps({"environments": {"staging": {}}}), encoding="utf-8")
+            result = self.run_script("--config", str(path), "--env", "żółw", "whoami")
+        self.assertEqual(result.returncode, 2, result.stderr.decode("utf-8", "replace"))
+        self.assertIn("żółw", json.loads(result.stderr.decode("utf-8"))["error"])
+
+    def test_unexpected_error_is_json_exit_2(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "c.json"
+            path.write_text(json.dumps({"environments": {"x": {"url": "http://127.0.0.1:9", "db": "d",
+                            "credential": {"provider": "env", "login_var": "NO_SUCH_VAR_L",
+                                           "password_var": "NO_SUCH_VAR_P"}}}}), encoding="utf-8")
+            result = self.run_script("--config", str(path), "--env", "x", "whoami")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("error", json.loads(result.stderr.decode("utf-8")))
+
+    def test_refusal_is_audited(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "audit.jsonl"
+            config = {"policy": dict(op.POLICY), "audit_log": str(log)}
+            odoo = Namespace(env_name="production", uid=14)
+            with self.assertRaises(op.OdooError):
+                op.guard(config, "project_create", None, odoo=odoo)
+            row = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((row["action"], row["refused"]), ("project_create", True))
+
+    def test_denied_action_is_audited(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "audit.jsonl"
+            config = {"policy": {**op.POLICY, "time_log": "deny"}, "audit_log": str(log)}
+            with self.assertRaises(op.OdooError):
+                op.guard(config, "time_log", "yes", odoo=Namespace(env_name="production", uid=14))
+            row = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
+        self.assertEqual((row["action"], row["refused"]), ("time_log", True))
+
+
+class HealthStateTests(unittest.TestCase):
+    """Z-1015: a task in progress while its stage is a backlog stage is a mismatch."""
+
+    def test_state_stage_mismatch(self):
+        rows = [task(stage_id=[1, "Do zrobienia"], state="03_approved")]
+        clean = [task(stage_id=[1, "Do zrobienia"], state="01_in_progress")]  # Odoo's default state, not a mismatch
+        self.assertEqual(op.task_findings(clean, LIMITS, TODAY, {"Do zrobienia"}), [])
+        whats = [what for _level, _where, what in op.task_findings(rows, LIMITS, TODAY, {"Do zrobienia"})]
+        self.assertTrue(any("stage" in what for what in whats), whats)
+
+    def test_policy_has_archive_and_members(self):
+        self.assertEqual(op.POLICY["task_archive"], "auto")
+        self.assertEqual(op.POLICY["project_archive"], "owner")
+        self.assertEqual(op.POLICY["member_change"], "owner")
+
 if __name__ == "__main__":
     unittest.main()
+

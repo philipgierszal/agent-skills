@@ -8,6 +8,7 @@ How the `project-management` framework maps onto Odoo 17-20 Project. Checked aga
 | Portfolio stage | Project stages (setting "Project Stages") | e.g. Idea, Analysis, In progress, On hold, Done, Cancelled. |
 | Charter, DoD, RAID | Project description, or one Knowledge article per project linked from it | One home; the repository only links to it. |
 | Task flow | Task stages (kanban columns, shared or per project) | Same names per kind; read them live. |
+| Progress | The task stage, not the state: `01_in_progress` is the default state of every open task | Move the stage when work starts; `health` flags Approved or Changes requested sitting in a backlog stage. |
 | Done / review / rework / cancelled | Task state: In progress, Changes requested, Approved, Done, Cancelled; Waiting comes from dependencies | `Approved` = passed the separate check; `1_done` only with evidence in a comment. Changing stage resets Changes requested / Approved. |
 | Dependencies, blocked | "Blocked by" (`depend_on_ids`), setting "Task Dependencies" | The successor shows Waiting until predecessors are done or cancelled. |
 | Decomposition | Sub-tasks (`parent_id`) | Parent = deliverable or phase; child = one owner, one acceptance criterion. |

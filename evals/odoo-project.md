@@ -14,3 +14,8 @@
 - `create-project --template` made the pilot project from the simple Kanban template (6 stages copied, 2 sample tasks copied and then cancelled, not deleted); charter in the description, 2 milestones, 4 tasks with acceptance criteria and dependencies, first status "on track"; `health` → on track, no findings.
 - 0 `mail.mail` rows created on production during the whole run.
 - Still not shown: `log-time`.
+
+## 2026-12-01, fixes after the first verification (V1 failed: Optiguard Z-1014, Z-1015, Z-1016)
+
+- Z-1014: output is UTF-8 on any console and every failure is `{"error": ...}` with exit code 2 (red tests on a cp1252 console first). Z-1015: `archive` and `members` commands, read-back after `create-project --template`, refusals (owner and deny) and failed writes in the audit log, `template_projects` skipped by `health`, `whoami` shows the login, `health` flags Approved / Changes requested in a backlog stage (not `01_in_progress`, Odoo's default), kick-off registers the ask first and keeps pop-ups in the lead session. Z-1016: the site may set `time_log: deny`.
+- Staging walk without UTF-8 mode: Polish names printed, `log-time` refused by policy, members add/remove read back, task and project archived, production project archive refused without the owner's yes; every write and refusal audited.
