@@ -364,6 +364,17 @@ def status(odoo, args, config):
     return {'update': write(config, odoo, 'project_status', 'project.update', values, approval=args.owner_approved)}
 
 
+def project_settings(odoo, args, config):
+    values = {field: getattr(args, arg) == 'on' for field, arg in (
+        ('allow_milestones', 'milestones'), ('allow_task_dependencies', 'dependencies')) if getattr(args, arg)}
+    if args.description is not None:
+        values['description'] = '<p>%s</p>' % html.escape(args.description).replace('\n', '<br/>')
+    if not values:
+        raise OdooError('nothing to change')
+    return {'project': write(config, odoo, 'project_settings', 'project.project', values, args.project,
+                             args.owner_approved)}
+
+
 def create_project(odoo, args, config):
     guard(config, 'project_create', args.owner_approved)
     if args.template:
@@ -437,6 +448,11 @@ def parser():
     update.add_argument('--status', choices=STATUSES, required=True)
     update.add_argument('--progress', type=int, default=0)
     update.add_argument('--body')
+    settings = sub.add_parser('project-settings')
+    settings.add_argument('--project', type=int, required=True)
+    settings.add_argument('--milestones', choices=['on', 'off'])
+    settings.add_argument('--dependencies', choices=['on', 'off'])
+    settings.add_argument('--description', help='project description (charter or link to it)')
     new = sub.add_parser('create-project')
     new.add_argument('--name', required=True)
     new.add_argument('--template', type=int, help='copy this project (stages, tasks, settings)')
@@ -445,7 +461,8 @@ def parser():
 
 READS = {'projects': projects, 'project': project, 'tasks': tasks, 'task': task}
 WITH_CONFIG = {'health': health, 'create-task': create_task, 'update-task': update_task, 'comment': comment,
-          'log-time': log_time, 'milestone': milestone, 'status': status, 'create-project': create_project}
+          'log-time': log_time, 'milestone': milestone, 'status': status, 'project-settings': project_settings,
+               'create-project': create_project}
 
 
 def run(argv=None):

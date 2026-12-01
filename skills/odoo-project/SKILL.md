@@ -34,6 +34,8 @@ python scripts/odoo_project.py [--config C] [--env E] [--owner-approved "<owner'
   log-time --task T --hours H --body TEXT [--date D] [--employee E]
   milestone [--milestone M] --project P --name N --deadline D
   status --project P --name N --status on_track|at_risk|off_track|on_hold|done --progress PCT --body TEXT
+  project-settings --project P [--milestones on|off] [--dependencies on|off] [--description TEXT]
+                                           owner's yes required by default
   create-project --name N [--template P]   owner's yes required by default
 ```
 
