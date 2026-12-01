@@ -104,6 +104,8 @@ A hand-off between sessions is "read the state file", not a story.
 
 ## 5. Build or brief
 
+The builder makes one change, pushes its branch and exits; it never waits for CI or a platform build. A small watcher script notices the build result and a fresh read-only verifier checks it. Documentation and tutorials never wait on builds: steps not built yet are marked as such with today's workaround.
+
 - **Small and inside the agent's session budget** (about 50-80 steps per feature): build it, test first, run the repository's gate once, commit and push.
 - **Otherwise**: write a builder's brief and start one fresh session for it, with the model the profile names for the work. The brief is the builder's only context; the template is in [briefs and verification](references/briefs-and-verification.md). The lead reviews the result against the brief, not the whole repository.
 
