@@ -1,0 +1,473 @@
+#!/usr/bin/env python3
+"""Governed Odoo Project tool for agents: read projects and tasks, write under a policy, read back, audit.
+
+Standard library only. Configuration (no secrets) is a JSON file: see ``references/configuration.md``. Credentials
+come from a KeePassXC adapter (``keepass``) or, for a sandbox, from the environment (``env``); the value stays in
+memory and is never printed. Every write is checked against the policy before it is sent, read back after it is
+sent, and appended to a JSON-lines audit log. Deletion is always refused. Writes never send e-mail: assignment
+notices are suppressed and comments are internal notes.
+
+    python odoo_project.py --env staging projects
+    python odoo_project.py --env production tasks --project 12 --open
+    python odoo_project.py --env production health --project 12
+    python odoo_project.py --env production create-task --project 12 --name "Write the charter" --assignee 14
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import getpass
+import html
+import http.cookiejar
+import json
+import os
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+DEFAULT_CONFIG = Path('.agents') / 'odoo-project.json'
+# action -> mode: auto (write, read back, audit), owner (needs --owner-approved "<owner's words>"), deny
+POLICY = {
+    'task_create': 'auto', 'task_update': 'auto', 'task_comment': 'auto', 'time_log': 'auto',
+    'milestone_create': 'auto', 'milestone_update': 'auto', 'project_status': 'auto',
+    'project_create': 'owner', 'project_settings': 'owner', 'member_change': 'owner', 'delete': 'deny',
+}
+LIMITS = {'wip_per_user': 3, 'update_every_days': 7, 'blocked_days': 3, 'stale_days': 7}
+# no e-mail from agent writes: no "you have been assigned" notice, no auto-subscription of the agent
+QUIET = {'mail_auto_subscribe_no_notify': True, 'mail_create_nosubscribe': True, 'mail_notify_force_send': False}
+TASK_FIELDS = ['id', 'name', 'project_id', 'stage_id', 'state', 'user_ids', 'date_deadline', 'milestone_id',
+               'parent_id', 'tag_ids', 'depend_on_ids', 'priority', 'write_date', 'create_date']
+STATUSES = ('on_track', 'at_risk', 'off_track', 'on_hold', 'done')
+CLOSED = ('1_done', '1_canceled')
+
+
+class OdooError(RuntimeError):
+    """An error Odoo returned, or a refusal of this tool."""
+
+
+# --- configuration and credentials --------------------------------------------------------------------------------
+
+def load_config(path):
+    path = Path(path or os.environ.get('ODOO_PROJECT_CONFIG') or DEFAULT_CONFIG).expanduser()
+    if not path.is_file():
+        raise OdooError('no configuration at %s (see references/configuration.md)' % path)
+    config = json.loads(path.read_text(encoding='utf-8'))
+    config['policy'] = {**POLICY, **config.get('policy', {})}
+    config['policy']['delete'] = 'deny'  # not configurable
+    config['limits'] = {**LIMITS, **config.get('limits', {})}
+    return config
+
+
+def environment(config, name):
+    name = name or config.get('default_environment')
+    envs = config.get('environments', {})
+    if name not in envs:
+        raise OdooError('unknown environment %r; configured: %s' % (name, ', '.join(sorted(envs))))
+    return name, envs[name]
+
+
+def credential(spec):
+    """(login, password) from the configured provider, held in memory only."""
+    kind = spec.get('provider', 'keepass')
+    if kind == 'keepass':
+        sys.path.insert(0, str(Path(spec['adapter_dir']).expanduser()))
+        from keepass_access import read_login  # the workstation's KeePassXC adapter
+        found = read_login(spec['service'], entry_uuid=spec.get('entry_uuid'))
+        return found.username, found.password
+    if kind == 'env':
+        return os.environ[spec['login_var']], os.environ[spec['password_var']]
+    if kind == 'prompt':
+        return spec['login'], getpass.getpass('Odoo password for %s: ' % spec['login'])
+    raise OdooError('unknown credential provider %r' % kind)
+
+
+# --- JSON-RPC session --------------------------------------------------------------------------------------------
+
+class Odoo:
+    def __init__(self, url, timeout=60):
+        self.url, self.timeout, self.uid = url.rstrip('/'), timeout, None
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def raw(self, path, data=None, headers=None):
+        request = urllib.request.Request(self.url + path, data, headers or {})
+        with self.opener.open(request, timeout=self.timeout) as response:
+            return response.read().decode('utf-8', 'replace'), dict(response.headers)
+
+    def call(self, path, params):
+        body = json.dumps({'jsonrpc': '2.0', 'method': 'call', 'params': params}).encode()
+        reply = json.loads(self.raw(path, body, {'Content-Type': 'application/json'})[0])
+        if reply.get('error'):
+            data = reply['error'].get('data') or {}
+            raise OdooError('%s: %s' % (data.get('name'), (data.get('message') or '').strip()[:400]))
+        return reply.get('result')
+
+    def kw(self, model, method, *args, **kwargs):
+        return self.call('/web/dataset/call_kw/%s/%s' % (model, method),
+                         {'model': model, 'method': method, 'args': list(args), 'kwargs': kwargs})
+
+
+def database(odoo, env):
+    if env.get('db'):
+        return env['db']
+    pattern = re.compile(env.get('db_pattern') or r'.+')
+    found = set()
+    try:
+        found |= {n for n in odoo.call('/web/database/list', {}) or [] if pattern.fullmatch(n)}
+    except Exception:  # the list is often disabled; fall back to the login page
+        text, headers = odoo.raw('/web/login')
+        found |= set(re.findall(pattern.pattern, text + ' '.join(map(str, headers.values()))))
+    if len(found) != 1:
+        raise OdooError('database not unique on %s (%s); set "db" in the configuration' % (odoo.url, sorted(found)))
+    return found.pop()
+
+
+def connect(config, name):
+    name, env = environment(config, name)
+    odoo = Odoo(env['url'])
+    login, password = credential(env['credential'])
+    info = odoo.call('/web/session/authenticate', {'db': database(odoo, env), 'login': login, 'password': password})
+    if expected := env.get('expected_login'):
+        if info.get('username') != expected:
+            raise OdooError('logged in as %r, expected the agent login %r' % (info.get('username'), expected))
+    odoo.uid, odoo.env_name, odoo.env = info['uid'], name, env
+    config['policy'].update(env.get('policy', {}))  # e.g. a sandbox lets agents create projects
+    config['policy']['delete'] = 'deny'
+    return odoo
+
+
+# --- policy, read-back, audit -------------------------------------------------------------------------------------
+
+def guard(config, action, approval):
+    mode = config['policy'].get(action, 'deny')
+    if mode == 'deny':
+        raise OdooError('refused: %s is denied by policy' % action)
+    if mode == 'owner' and not (approval or '').strip():
+        raise OdooError('refused: %s needs the owner\'s yes; pass --owner-approved "<the owner\'s words>"' % action)
+    return mode
+
+
+def audit(config, odoo, action, model, ids, values, approval, readback):
+    path = Path(config.get('audit_log') or '~/.odoo-project/audit.jsonl').expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    row = {'at': dt.datetime.now(dt.timezone.utc).isoformat(timespec='seconds'), 'env': odoo.env_name,
+           'uid': odoo.uid, 'action': action, 'model': model, 'ids': ids, 'values': values,
+           'owner_approved': approval or None, 'readback_ok': readback}
+    with path.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(row, ensure_ascii=False, default=str) + '\n')
+
+
+def same(expected, actual):
+    """Odoo returns many2one as [id, name] and x2many as id lists; compare those against the ids we wrote."""
+    if isinstance(actual, list) and len(actual) == 2 and isinstance(actual[1], str):
+        actual = actual[0]
+    if isinstance(expected, list) and expected and isinstance(expected[0], (list, tuple)):
+        expected = sorted(expected[0][2]) if expected[0][0] == 6 else expected
+        actual = sorted(actual or [])
+    if actual is False and expected in (None, ''):
+        return True
+    if isinstance(expected, str) and isinstance(actual, str) and re.fullmatch(r'\d{4}-\d\d-\d\d', expected):
+        return actual[:10] == expected  # a date written into a datetime field
+    return expected == actual
+
+
+def write(config, odoo, action, model, values, record_id=None, approval=None):
+    """Create (no ``record_id``) or update one record under the policy, read it back, audit it."""
+    guard(config, action, approval)
+    if record_id is None:
+        record_id = odoo.kw(model, 'create', [values], context=QUIET)[0]
+    else:
+        odoo.kw(model, 'write', [record_id], values, context=QUIET)
+    checked = {k: v for k, v in values.items() if not k.startswith('description') and k != 'body'}
+    back = odoo.kw(model, 'read', [record_id], list(checked)) if checked else [{}]
+    wrong = sorted(k for k, v in checked.items() if not same(v, back[0].get(k)))
+    audit(config, odoo, action, model, [record_id], values, approval, not wrong)
+    if wrong:
+        raise OdooError('read-back differs on %s %s: %s' % (model, record_id, ', '.join(wrong)))
+    return record_id
+
+
+def note(config, odoo, model, record_id, text, approval=None):
+    """An internal note in the chatter (never an e-mail to followers)."""
+    guard(config, 'task_comment', approval)
+    body = '<p>%s</p>' % html.escape(text).replace('\n', '<br/>')
+    message = odoo.kw(model, 'message_post', [record_id], body=body, body_is_html=True,
+                      message_type='comment', subtype_xmlid='mail.mt_note', context=QUIET)
+    audit(config, odoo, 'task_comment', model, [record_id], {'body': text}, approval, bool(message))
+    return message
+
+
+# --- reads ----------------------------------------------------------------------------------------------------------
+
+def projects(odoo, args):
+    domain = [] if args.all else [('active', '=', True)]
+    return odoo.kw('project.project', 'search_read', domain, ['id', 'name', 'user_id', 'stage_id', 'tag_ids',
+                   'date_start', 'date', 'last_update_status', 'task_count'], order='name')
+
+
+def project(odoo, args):
+    pid = args.project
+    data = odoo.kw('project.project', 'read', [pid], ['id', 'name', 'user_id', 'stage_id', 'tag_ids', 'date_start',
+                   'date', 'last_update_status', 'description', 'type_ids', 'allow_milestones',
+                   'allow_task_dependencies', 'privacy_visibility'])[0]
+    data['stages'] = odoo.kw('project.task.type', 'search_read', [('project_ids', 'in', [pid])],
+                             ['id', 'name', 'sequence', 'fold'], order='sequence')
+    data['milestones'] = odoo.kw('project.milestone', 'search_read', [('project_id', '=', pid)],
+                                 ['id', 'name', 'deadline', 'is_reached'], order='deadline')
+    data['updates'] = odoo.kw('project.update', 'search_read', [('project_id', '=', pid)],
+                              ['id', 'name', 'status', 'progress', 'date', 'user_id'], order='date desc', limit=3)
+    return data
+
+
+def task_domain(args):
+    domain = []
+    if args.project:
+        domain.append(('project_id', '=', args.project))
+    if args.assignee:
+        domain.append(('user_ids', 'in', [args.assignee]))
+    if args.stage:
+        domain.append(('stage_id', '=', args.stage))
+    if args.open:
+        domain.append(('state', 'not in', list(CLOSED)))
+    if args.search:
+        domain.append(('name', 'ilike', args.search))
+    return domain
+
+
+def tasks(odoo, args):
+    return odoo.kw('project.task', 'search_read', task_domain(args), TASK_FIELDS, order='priority desc, id',
+                   limit=args.limit)
+
+
+def task(odoo, args):
+    data = odoo.kw('project.task', 'read', [args.task], TASK_FIELDS + ['description', 'child_ids'])[0]
+    data['messages'] = odoo.kw('mail.message', 'search_read', [('model', '=', 'project.task'),
+                               ('res_id', '=', args.task), ('message_type', '!=', 'notification')],
+                               ['date', 'author_id', 'body'], order='date desc', limit=args.messages)
+    return data
+
+
+# --- health: the framework's checks -----------------------------------------------------------------------------
+
+def age_days(stamp, today):
+    return (today - dt.date.fromisoformat(str(stamp)[:10])).days if stamp else None
+
+
+def task_findings(rows, limits, today, backlog):
+    findings, wip = [], {}
+    for row in rows:
+        label = 'task %s %r' % (row['id'], row['name'])
+        stage = (row.get('stage_id') or [0, ''])[1]
+        if not row.get('user_ids'):
+            findings.append(('amber', label, 'no owner'))
+        if row.get('date_deadline') and age_days(row['date_deadline'], today) > 0:
+            findings.append(('amber', label, 'past its deadline %s' % str(row['date_deadline'])[:10]))
+        if row.get('state') == '04_waiting_normal' and age_days(row['write_date'], today) > limits['blocked_days']:
+            findings.append(('amber', label, 'waiting on a dependency for over %s days' % limits['blocked_days']))
+        elif age_days(row.get('write_date'), today) > limits['stale_days'] and stage not in backlog:
+            findings.append(('info', label, 'untouched for over %s days' % limits['stale_days']))
+        if stage not in backlog:
+            for user in row.get('user_ids') or []:
+                wip[user] = wip.get(user, 0) + 1
+    for user, count in sorted(wip.items()):
+        if count > limits['wip_per_user']:
+            findings.append(('amber', 'user %s' % user, '%s tasks in progress, limit %s' % (count, limits['wip_per_user'])))
+    return findings
+
+
+def project_findings(data, limits, today):
+    findings = []
+    for milestone in data['milestones']:
+        if not milestone['is_reached'] and milestone['deadline'] and age_days(milestone['deadline'], today) > 0:
+            findings.append(('red', 'milestone %s %r' % (milestone['id'], milestone['name']), 'past its deadline'))
+    last = data['updates'][0] if data['updates'] else None
+    if not last or age_days(last['date'], today) > limits['update_every_days']:
+        findings.append(('amber', 'project', 'no status update in %s days' % limits['update_every_days']))
+    if not data.get('allow_task_dependencies'):
+        findings.append(('info', 'project', 'task dependencies are off'))
+    if not data.get('allow_milestones'):
+        findings.append(('info', 'project', 'milestones are off'))
+    return findings
+
+
+def rag(findings):
+    levels = {level for level, _where, _what in findings}
+    return 'off_track' if 'red' in levels else 'at_risk' if 'amber' in levels else 'on_track'
+
+
+def health(odoo, args, config):
+    today = dt.date.today()
+    data = project(odoo, args)
+    args.open, args.assignee, args.stage, args.search, args.limit = True, None, None, None, 2000
+    backlog = set(config.get('backlog_stages', []))
+    findings = project_findings(data, config['limits'], today) + task_findings(tasks(odoo, args), config['limits'],
+                                                                             today, backlog)
+    return {'project': data['name'], 'suggested_status': rag(findings),
+            'findings': [{'level': lv, 'where': where, 'what': what} for lv, where, what in findings]}
+
+
+# --- writes ---------------------------------------------------------------------------------------------------------
+
+def task_values(args):
+    values = {}
+    for field, arg in (('name', 'name'), ('project_id', 'project'), ('stage_id', 'stage'),
+                       ('date_deadline', 'deadline'), ('milestone_id', 'milestone'), ('parent_id', 'parent'),
+                       ('priority', 'priority'), ('description', 'description')):
+        if getattr(args, arg, None) not in (None, ''):
+            values[field] = getattr(args, arg)
+    for field, arg in (('user_ids', 'assignee'), ('tag_ids', 'tag'), ('depend_on_ids', 'depends_on')):
+        if getattr(args, arg, None):
+            values[field] = [(6, 0, sorted(set(getattr(args, arg))))]
+    if values.get('description'):
+        values['description'] = '<p>%s</p>' % html.escape(values['description']).replace('\n', '<br/>')
+    return values
+
+
+def create_task(odoo, args, config):
+    if not (args.name and args.project):
+        raise OdooError('a task needs --name and --project')
+    return {'task': write(config, odoo, 'task_create', 'project.task', task_values(args), approval=args.owner_approved)}
+
+
+def update_task(odoo, args, config):
+    values = task_values(args)
+    if args.state:
+        values['state'] = args.state
+    if not values:
+        raise OdooError('nothing to change')
+    return {'task': write(config, odoo, 'task_update', 'project.task', values, args.task, args.owner_approved)}
+
+
+def comment(odoo, args, config):
+    return {'message': note(config, odoo, 'project.task', args.task, args.body, args.owner_approved)}
+
+
+def log_time(odoo, args, config):
+    project_id = odoo.kw('project.task', 'read', [args.task], ['project_id'])[0]['project_id'][0]
+    values = {'task_id': args.task, 'project_id': project_id, 'unit_amount': args.hours, 'name': args.body,
+              'date': args.date or dt.date.today().isoformat()}
+    if args.employee:
+        values['employee_id'] = args.employee
+    return {'timesheet': write(config, odoo, 'time_log', 'account.analytic.line', values, approval=args.owner_approved)}
+
+
+def milestone(odoo, args, config):
+    values = {k: v for k, v in (('name', args.name), ('project_id', args.project), ('deadline', args.deadline))
+              if v not in (None, '')}
+    action = 'milestone_update' if args.milestone else 'milestone_create'
+    return {'milestone': write(config, odoo, action, 'project.milestone', values, args.milestone, args.owner_approved)}
+
+
+def status(odoo, args, config):
+    values = {'project_id': args.project, 'name': args.name, 'status': args.status, 'progress': args.progress,
+              'description': '<p>%s</p>' % html.escape(args.body or '').replace('\n', '<br/>')}
+    return {'update': write(config, odoo, 'project_status', 'project.update', values, approval=args.owner_approved)}
+
+
+def create_project(odoo, args, config):
+    guard(config, 'project_create', args.owner_approved)
+    if args.template:
+        new = odoo.kw('project.project', 'copy', [args.template], {'name': args.name}, context=QUIET)
+        new_id = new[0] if isinstance(new, list) else new
+        audit(config, odoo, 'project_create', 'project.project', [new_id], {'template': args.template,
+              'name': args.name}, args.owner_approved, True)
+        return {'project': new_id}
+    values = {'name': args.name, 'allow_milestones': True, 'allow_task_dependencies': True}
+    return {'project': write(config, odoo, 'project_create', 'project.project', values, approval=args.owner_approved)}
+
+
+# --- command line -------------------------------------------------------------------------------------------------
+
+def add_task_args(parser):
+    parser.add_argument('--name')
+    parser.add_argument('--project', type=int)
+    parser.add_argument('--stage', type=int)
+    parser.add_argument('--deadline', help='YYYY-MM-DD')
+    parser.add_argument('--milestone', type=int)
+    parser.add_argument('--parent', type=int)
+    parser.add_argument('--priority', choices=['0', '1'])
+    parser.add_argument('--description')
+    parser.add_argument('--assignee', type=int, action='append', help='res.users id; repeat for several')
+    parser.add_argument('--tag', type=int, action='append')
+    parser.add_argument('--depends-on', type=int, action='append', help='blocked by this task id')
+
+
+def parser():
+    top = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    top.add_argument('--config', help='JSON configuration (default .agents/odoo-project.json or $ODOO_PROJECT_CONFIG)')
+    top.add_argument('--env', help='environment name from the configuration')
+    top.add_argument('--owner-approved', help="the owner's words, quoted, for actions the policy reserves to the owner")
+    sub = top.add_subparsers(dest='command', required=True)
+    sub.add_parser('whoami')
+    sub.add_parser('projects').add_argument('--all', action='store_true')
+    for name in ('project', 'health'):
+        sub.add_parser(name).add_argument('--project', type=int, required=True)
+    listing = sub.add_parser('tasks')
+    for flag in ('--project', '--assignee', '--stage'):
+        listing.add_argument(flag, type=int)
+    listing.add_argument('--open', action='store_true')
+    listing.add_argument('--search')
+    listing.add_argument('--limit', type=int, default=200)
+    one = sub.add_parser('task')
+    one.add_argument('--task', type=int, required=True)
+    one.add_argument('--messages', type=int, default=10)
+    add_task_args(sub.add_parser('create-task'))
+    change = sub.add_parser('update-task')
+    change.add_argument('--task', type=int, required=True)
+    change.add_argument('--state', choices=['01_in_progress', '02_changes_requested', '03_approved', '1_done',
+                                            '1_canceled', '04_waiting_normal'])
+    add_task_args(change)
+    talk = sub.add_parser('comment')
+    talk.add_argument('--task', type=int, required=True)
+    talk.add_argument('--body', required=True)
+    hours = sub.add_parser('log-time')
+    hours.add_argument('--task', type=int, required=True)
+    hours.add_argument('--hours', type=float, required=True)
+    hours.add_argument('--body', required=True)
+    hours.add_argument('--date')
+    hours.add_argument('--employee', type=int)
+    mark = sub.add_parser('milestone')
+    mark.add_argument('--milestone', type=int, help='update this milestone instead of creating one')
+    mark.add_argument('--project', type=int)
+    mark.add_argument('--name')
+    mark.add_argument('--deadline')
+    update = sub.add_parser('status')
+    update.add_argument('--project', type=int, required=True)
+    update.add_argument('--name', required=True)
+    update.add_argument('--status', choices=STATUSES, required=True)
+    update.add_argument('--progress', type=int, default=0)
+    update.add_argument('--body')
+    new = sub.add_parser('create-project')
+    new.add_argument('--name', required=True)
+    new.add_argument('--template', type=int, help='copy this project (stages, tasks, settings)')
+    return top
+
+
+READS = {'projects': projects, 'project': project, 'tasks': tasks, 'task': task}
+WITH_CONFIG = {'health': health, 'create-task': create_task, 'update-task': update_task, 'comment': comment,
+          'log-time': log_time, 'milestone': milestone, 'status': status, 'create-project': create_project}
+
+
+def run(argv=None):
+    args = parser().parse_args(argv)
+    config = load_config(args.config)
+    odoo = connect(config, args.env)
+    if args.command == 'whoami':
+        return {'env': odoo.env_name, 'url': odoo.url, 'uid': odoo.uid}
+    if args.command in READS:
+        return READS[args.command](odoo, args)
+    return WITH_CONFIG[args.command](odoo, args, config)
+
+
+def main(argv=None):
+    try:
+        result = run(argv)
+    except OdooError as error:
+        print(json.dumps({'error': str(error)}, ensure_ascii=False), file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False, indent=1, default=str))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
