@@ -369,6 +369,8 @@ def project_settings(odoo, args, config):
         ('allow_milestones', 'milestones'), ('allow_task_dependencies', 'dependencies')) if getattr(args, arg)}
     if args.description is not None:
         values['description'] = '<p>%s</p>' % html.escape(args.description).replace('\n', '<br/>')
+    if args.name:
+        values['name'] = args.name
     if not values:
         raise OdooError('nothing to change')
     return {'project': write(config, odoo, 'project_settings', 'project.project', values, args.project,
@@ -453,6 +455,7 @@ def parser():
     settings.add_argument('--milestones', choices=['on', 'off'])
     settings.add_argument('--dependencies', choices=['on', 'off'])
     settings.add_argument('--description', help='project description (charter or link to it)')
+    settings.add_argument('--name', help='rename the project')
     new = sub.add_parser('create-project')
     new.add_argument('--name', required=True)
     new.add_argument('--template', type=int, help='copy this project (stages, tasks, settings)')
