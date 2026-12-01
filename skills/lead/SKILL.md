@@ -37,7 +37,7 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 ## Leading
 
 - **One home.** Every ask goes to the register first. Every worker gets a brief and its row. The lead file shows who does what.
-- **Starts.** Only the lead starts workers, in turns that begin with the owner's message. A worker at its step limit asks the lead; the lead starts the successor in its next owner turn without asking the owner.
+- **Starts.** Only the lead routes work. Hosts may refuse session starts in any turn the owner's own message did not begin (worker reports, events, pop-up answers, an owner message joining a running turn). Then the lead never waits for the owner's next message and never asks the owner to send one: it writes the brief into the project's work queue and hands it at once to an idle session by message, or to a scheduled queue runner (fresh sessions that claim queue rows), or does it itself. Queued work runs day and night; that is what the owner already approved. A worker at its step limit whose successor cannot start keeps working (the context gets summarized) and puts its rest in the queue.
 - **Questions.** Workers never open pop-ups; they send questions to the lead, and the lead asks them as pop-ups and sends the answers back, quoting the owner.
 - **Releases.** Production releases go through the lead, each with the owner's yes and the minute announced.
 - **Verification.** A separate read-only session sets "done, verified", never the builder.
