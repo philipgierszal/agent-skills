@@ -84,6 +84,8 @@ After work starts, ask only about data (a record, a value, an account). A late q
 
 ## 3. Options note
 
+**Replacing an old system: port, don't copy.** When the work replaces a legacy system (for example an old ERP being moved to Odoo), the legacy screen, report or rule is evidence of what people need, not a design to rebuild. The path is: the owner (or the person they name) interviews users about the legacy process; the agent reads the target platform's own documentation and finds how it natively does that job (standard reports, menus, filters, drill-down, workflows); the options note maps each need to the native feature first and lists every gap; the agent asks the owner about each gap; only then a design. Data may be copied exactly; screens, reports and process rules use the platform's native way. A custom copy of a legacy report or a rule that recognises legacy numbering is a last resort that needs the owner's explicit choice, and it must keep the platform's normal behaviour (clicking through to the documents, filters, export).
+
 For a feature or non-functional requirement, write the options note before any design: research, how two or three other systems solve it where that helps, **at least two options** with pros, cons, cost and effect on people and data, and a recommendation. Then ask the owner to choose (one pop-up question). A small change gets a five-line note; the format is in [options note](references/options-note.md). Record the owner's choice and the note's path in the row, and add the requirement to the requirements list with one testable acceptance sentence.
 
 Types other than feature skip this step with a note.
@@ -154,6 +156,7 @@ Stop only for a question or decision that is the owner's, asked as above. "Shoul
 | Asking the owner one question at a time as they come up | One batch at step 2; later only data questions |
 | Starting a fifth feature because it is quick | Queue it; finish one in progress first |
 | Building before the owner chose an option | Options note, pop-up, then design |
+| Rebuilding the old system's report or rule in the new platform | Interview, read the platform docs, map to its native feature, ask the owner about gaps |
 | "Done" after the tests passed | "Written, not verified" until a separate session checked the real system |
 | Status in a long chat message | Register row and board; three closing lines |
 | A small change waiting for the next big release | Small-change lane, daily release |
