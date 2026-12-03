@@ -100,6 +100,6 @@ Build, merge or create a requirement only when it holds one of the profile's app
 
 Assignee, team, priority, tags, customer, SLA, and any record other than the ticket, unless the site profile allows it. Record the suggested priority in the classification note instead.
 
-## Two audiences in Odoo
+## One audience in Odoo
 
-The message to the requester (`mail.mt_comment`) is the only text the requester reads; keep it free of technical terms (see "Two audiences" in SKILL.md). Internal notes (`mail.mt_note`) are for the owner: short, business words, no logs or field names. To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.
+The requester reads both the message (`mail.mt_comment`) and the internal notes (`mail.mt_note`); write both in plain language without technical terms (see "One audience" in SKILL.md). Sign messages with the two-line signature from SKILL.md. To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.

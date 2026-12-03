@@ -119,32 +119,40 @@ Open a problem when two or more tickets share a cause, when an incident's cause 
 
 | Kind | Audience | Use for | Never |
 |---|---|---|---|
-| Internal note | the support team and the owner | classification, diagnosis, change and approval references, verification evidence, register status | addressed to the requester |
-| Message to the requester | the requester only | acknowledgement, questions, progress in plain words, resolution, confirmation request | internal IDs, branch names, stack traces, other people's names |
+| Internal note | the support team, the owner and the requester (all see it) | classification, short business-word findings, what is decided or needed | technical detail, owner-only material, anything the requester should not read |
+| Message to the requester | the requester and the team | acknowledgement, questions, progress in plain words, resolution, confirmation request | internal IDs, branch names, stack traces, other people's names |
 | Stage change | everyone | the state table above | a stage the work has not reached |
 
 Every message: in the requester's language, short, one subject, signed as the profile says. Start each internal note with `Agent:` so the next agent can tell agent work from human work. Use the system's own reply and note features; send nothing by e-mail or any other channel.
 
-## Two audiences
+## One audience: the requester reads everything
 
-Every ticket has two readers, and each sees only its own text (owner, 2026-12-03: the requester was confused by technical language and by a stream of corrections).
+Everything posted on a ticket, message or internal note, is read by the requester (owner, 2026-12-03, replaces the earlier "two audiences" rule: the requester also sees the notes).
 
-- **The requester** sees only the reply message. Plain language of the requester, short, no technical terms: no model or field names, ids, commits, branches, FR or register numbers, stage ids. Say what happened, what we will do, when, and what they need to do (if anything). One message per real change, never a stream.
-- **The owner** sees the internal notes. Short and descriptive, in business words: what was found, what is decided or needed. No raw logs, SQL, field names or step-by-step tool output. The technical trail goes to the register row in Git, not to the ticket.
-- **No correction notes** for times or dates. If a note was wrong, edit it in place, or post one corrected note that replaces it; never add "correction:" messages. Read the clock before writing any time.
+- **Every text on the ticket** is plain language of the requester, short, no jargon: no model or field names, ids, commits, branches, FR or register numbers, stage ids, no logs or SQL. Say what happened, what we will do, when, and what they need to do (if anything). One post per real change, never a stream.
+- **Technical detail and owner-only material** (diagnosis trail, approvals, raw output, register status) go only in the register row in Git, never on the ticket.
+- **No correction posts** for times or dates. Read the clock before writing any time; if a post was wrong, edit it in place or replace it with one corrected post; never add "correction:" messages and do not point out hour or date slips.
 
-Reply template: one line on what happened, one on what we do and by when, one on what the requester must do ("nothing" is a valid answer), then the signature. At Optiguard every reply is signed "Twój Przyjaciel Kamil" (owner, 2026-12-03), never "Zespół Odoo".
+Reply template: one line on what happened, one on what we do and by when, one on what the requester must do ("nothing" is a valid answer), then the two-line signature. At Optiguard every reply is signed (owner, 2026-12-03), never "Zespół Odoo":
 
-Internal note template: `Agent:` + what was found (in business words) + what is decided or what the owner must decide + where the technical trail is (register row number).
+```
+Serdecznie pozdrawiam,
+Twój Przyjaciel Kamil
+```
+
+Internal note template: `Agent:` + what was found (plain words) + what is decided or what is needed. The register row number is not written on the ticket.
 
 Example, ticket #232 (warehouse manager cannot see the receipt date on a delivery):
 
 | | Text |
 |---|---|
 | Bad reply | "stock.picking.date_done is empty because the move was validated in write mode, fixed in commit 3fa1c2 on branch fix/FR-174, stage 45." |
-| Good reply | "Dzień dobry, data przyjęcia nie pokazywała się, bo dostawa była zatwierdzona w starszy sposób. Poprawimy to do piątku i damy znać. Od Pana/Pani nic nie jest potrzebne. Twój Przyjaciel Kamil" |
+| Good reply | "Dzień dobry, data przyjęcia nie pokazywała się, bo dostawa była zatwierdzona w starszy sposób. Poprawimy to do piątku i damy znać. Od Pana/Pani nic nie jest potrzebne.
+
+Serdecznie pozdrawiam,
+Twój Przyjaciel Kamil" |
 | Bad note | "Agent: ran SQL on stock_picking, 14 rows null, patched view xml, build 8841 green, correction: time was 11:40 not 10:40." |
-| Good note | "Agent: data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie. Szczegóły w wierszu rejestru." |
+| Good note | "Agent: data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie." |
 
 ## Escalation
 
