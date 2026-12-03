@@ -1,6 +1,6 @@
 ---
 name: lead
-description: Use when the owner types /lead, or opens a new session to take over as the single lead session that manages all other agent sessions - it names the session with a timestamp, reads the project's lead file, records itself as the current lead, tells every running worker where to report, takes over the open work, and at about 100 steps hands over to the next lead the owner opens. Also use when sessions overlap, two sessions both act as lead, or workers do not know whom to report to.
+description: Use when the owner types /lead, or opens a new session to take over as the single lead session that manages all other agent sessions - it names the session with a timestamp, reads the project's lead file, records itself as the current lead, tells every running worker where to report, takes over the open work, keeps running without handing over on step count, and resumes workers that stop partway. Also use when sessions overlap, two sessions both act as lead, or workers do not know whom to report to.
 license: MIT
 metadata:
   author: philipgierszal
@@ -9,9 +9,9 @@ metadata:
 
 # Lead
 
-There is **one lead session at a time**. The owner talks to the lead; the lead registers asks, starts and steers worker sessions, asks the owner every question, and relays results. Workers never act as leads. Overlapping leads cause duplicate work, lost answers and confusion, so the whole design is about there being exactly one, and about handing over cleanly.
+There is **one lead session at a time**. The owner talks to the lead; the lead registers asks, starts and steers worker sessions, asks the owner every question, and relays results. Workers never act as leads. Overlapping leads cause duplicate work, lost answers and confusion, so the whole design is about there being exactly one that keeps running.
 
-**Why the owner opens each lead.** Some hosts let only a session the owner opened start other sessions, and only in a turn the owner's own message began. A lead started by another session then cannot start workers and stalls. So the old lead never starts its successor: it saves everything and asks the owner to open a new session and type `/lead`. That costs the owner one tap and one word.
+**Why the owner opens each lead.** Some hosts let only a session the owner opened start other sessions, and only in a turn the owner's own message began. A lead started by another session then cannot start workers and stalls. So a lead never starts its successor: if a hand-over is ever needed (see below), it saves everything and asks the owner to open a new session and type `/lead`.
 
 ## The lead file
 
@@ -37,24 +37,30 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 ## Leading
 
 - **One home.** Every ask goes to the register first. Every worker gets a brief and its row. The lead file shows who does what.
-- **Starts.** Only the lead routes work. Hosts may refuse session starts in any turn the owner's own message did not begin (worker reports, events, pop-up answers, an owner message joining a running turn). Then the lead never waits for the owner's next message and never asks the owner to send one: it writes the brief into the project's work queue and hands it at once to an idle session by message, or to a scheduled queue runner (fresh sessions that claim queue rows), or does it itself. Queued work runs day and night; that is what the owner already approved. A worker at its step limit whose successor cannot start keeps working (the context gets summarized) and puts its rest in the queue. First choice for parallel work: background subagents from the lead's session (no session start needed), using the project's named agent types (Optiguard: searcher, docs-writer, builder, verifier, prod-operator; a hook blocks others), within the project's concurrency cap (Optiguard: at most 3 writing agents at once); a Workflow only when the owner asks for one. A subagent stops at about 80 steps and hands its state to a fresh one; waits on slow platform builds (Odoo.sh) go to a watcher or a scheduled check, never a live agent; batch those builds into one.
+- **Starts.** Only the lead routes work. Hosts may refuse session starts in any turn the owner's own message did not begin (worker reports, events, pop-up answers, an owner message joining a running turn). Then the lead never waits for the owner's next message and never asks the owner to send one: it writes the brief into the project's work queue and hands it at once to an idle session by message, or to a scheduled queue runner (fresh sessions that claim queue rows), or does it itself. Queued work runs day and night; that is what the owner already approved. A worker never stops on a step count; sessions auto-compact and keep going. First choice for parallel work: background subagents from the lead's session (no session start needed), using the project's named agent types (Optiguard: searcher, docs-writer, builder, verifier, prod-operator; a hook blocks others), within the project's concurrency cap (Optiguard: at most 3 writing agents at once); a Workflow only when the owner asks for one. A subagent that stops partway (maxTurns, partial result) is resumed by the lead at once, the same agent, with a message to continue; the lead keeps checking until every worker has finished. There is no heartbeat dependency: a scheduled heartbeat is only a safety net. A red department never holds back the others: drop only the red branch from a batch and release the rest. Waits on slow platform builds (Odoo.sh) go to a watcher or a scheduled check, never a live agent; batch those builds into one.
 - **Questions.** Workers never open pop-ups; they send questions to the lead, and the lead asks them as pop-ups and sends the answers back, quoting the owner.
 - **Releases.** Production releases go through the lead, each with the owner's yes and the minute announced.
 - **Verification.** A separate read-only session sets "done, verified", never the builder.
 - **Keep the file current** whenever a worker starts, ends or waits, and push it.
 
-## Handing over (about 100 steps, or the context budget)
+## Never hand over on step count
 
-1. Bring the lead file fully up to date: running workers, waiting questions, the queue, and what you were doing.
-2. Commit and push it.
-3. Send the owner one notice: "Lead full. Open a new session and type /lead." On a phone, use a push notification if the host has one.
-4. Keep answering until the new lead has recorded itself in the file, then stop acting. From then on, pass anything that reaches you to the new lead.
+Sessions auto-compact and there is no documented step cap, so a lead runs continuously in goal mode (owner, 2026-12-03, Z-1227: "Lead never hands over"). It does not write a hand-over at about 100 steps and does not ask the owner for a new session because it has been busy long.
+
+A lead hands over only when (a) the owner opens a new `/lead` session, or (b) the session dies. In both cases the lead file must already be current, because the lead keeps it updated whenever a worker starts, ends or waits (see Leading). The new lead then follows "Taking over", and the old one passes anything that reaches it to the new lead.
+
+### Resuming stopped workers
+
+When a builder or other subagent stops partway (step or turn limit, partial result), the lead resumes that same agent at once with a short message ("continue from where you stopped; the brief is unchanged"). It does not wait for the next heartbeat or for the owner, and does not start a fresh agent while the old one can be resumed. If a worker session died, start a fresh one with the brief and its register row.
 
 ## Common mistakes
 
 | Mistake | Instead |
 | --- | --- |
-| The old lead starts its successor | The owner opens it with /lead; a session-started lead cannot start workers |
+| A lead starts its successor | The owner opens it with /lead; a session-started lead cannot start workers |
+| Hand over at about 100 steps or on context size | Never on step count; keep running, sessions auto-compact |
+| A stopped builder waits for the heartbeat | The lead resumes the same agent at once |
+| A red department holds the whole batch | Drop only the red branch, release the rest |
 | Two sessions both route work | Only the session named in the lead file leads; others forward to it |
 | Workers remember an old lead id | Workers read the lead file before messaging |
 | A side session opens a pop-up | It sends the question to the lead |
