@@ -59,6 +59,8 @@ kw('helpdesk.ticket', 'message_post', [ticket_id],
 
 ## Message to the requester
 
+Optiguard override (owner, 2026-12-03): agents do not use this call; they post the same text as an internal note (`mt_note`, no `partner_ids`), because a message to followers goes out as a real e-mail. Only a human may send a message.
+
 ```python
 kw('helpdesk.ticket', 'message_post', [ticket_id],
    body='<p>Hello,</p><ol><li>…</li></ol><p>…</p>', body_is_html=True,
@@ -102,4 +104,4 @@ Assignee, team, priority, tags, customer, SLA, and any record other than the tic
 
 ## One audience in Odoo
 
-The requester reads both the message (`mail.mt_comment`) and the internal notes (`mail.mt_note`); write both in plain language without technical terms (see "One audience" in SKILL.md). Sign messages with the two-line signature from SKILL.md. To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.
+Agents post only internal notes (`mail.mt_note`), never messages to followers (`mail.mt_comment`): followers are notified by e-mail, notes are not, and the requester reads the notes anyway (owner, 2026-12-03). Write the notes in plain language without technical terms (see "One audience" in SKILL.md). Sign messages with the two-line signature from SKILL.md. To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.

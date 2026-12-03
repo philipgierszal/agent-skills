@@ -120,7 +120,7 @@ Open a problem when two or more tickets share a cause, when an incident's cause 
 | Kind | Audience | Use for | Never |
 |---|---|---|---|
 | Internal note | the support team, the owner and the requester (all see it) | classification, short business-word findings, what is decided or needed | technical detail, owner-only material, anything the requester should not read |
-| Message to the requester | the requester and the team | acknowledgement, questions, progress in plain words, resolution, confirmation request | internal IDs, branch names, stack traces, other people's names |
+| Message to the requester (Optiguard: agents never post it, only a human; agents write the same text as an internal note) | the requester and the team | acknowledgement, questions, progress in plain words, resolution, confirmation request | internal IDs, branch names, stack traces, other people's names |
 | Stage change | everyone | the state table above | a stage the work has not reached |
 
 Every message: in the requester's language, short, one subject, signed as the profile says. Start each internal note with `Agent:` so the next agent can tell agent work from human work. Use the system's own reply and note features; send nothing by e-mail or any other channel.
@@ -130,6 +130,7 @@ Every message: in the requester's language, short, one subject, signed as the pr
 Everything posted on a ticket, message or internal note, is read by the requester (owner, 2026-12-03, replaces the earlier "two audiences" rule: the requester also sees the notes).
 
 - **Every text on the ticket** is plain language of the requester, short, no jargon: no model or field names, ids, commits, branches, FR or register numbers, stage ids, no logs or SQL. Say what happened, what we will do, when, and what they need to do (if anything). One post per real change, never a stream.
+- **Write to the requester only as internal notes, never as messages to followers** (owner, 2026-12-03: replies on tickets #230, #232-#235, #238 and #239 went out as real e-mails because those users are notified by e-mail). The requester reads the notes anyway, and a note sends no e-mail. Every reply template below is posted as an internal note.
 - **Technical detail and owner-only material** (diagnosis trail, approvals, raw output, register status) go only in the register row in Git, never on the ticket.
 - **No correction posts** for times or dates. Read the clock before writing any time; if a post was wrong, edit it in place or replace it with one corrected post; never add "correction:" messages and do not point out hour or date slips.
 
