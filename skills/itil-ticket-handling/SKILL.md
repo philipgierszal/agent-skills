@@ -133,7 +133,7 @@ Every ticket has two readers, and each sees only its own text (owner, 2026-12-03
 - **The owner** sees the internal notes. Short and descriptive, in business words: what was found, what is decided or needed. No raw logs, SQL, field names or step-by-step tool output. The technical trail goes to the register row in Git, not to the ticket.
 - **No correction notes** for times or dates. If a note was wrong, edit it in place, or post one corrected note that replaces it; never add "correction:" messages. Read the clock before writing any time.
 
-Reply template: one line on what happened, one on what we do and by when, one on what the requester must do ("nothing" is a valid answer), then the signature.
+Reply template: one line on what happened, one on what we do and by when, one on what the requester must do ("nothing" is a valid answer), then the signature. At Optiguard every reply is signed "Twój Przyjaciel Kamil" (owner, 2026-12-03), never "Zespół Odoo".
 
 Internal note template: `Agent:` + what was found (in business words) + what is decided or what the owner must decide + where the technical trail is (register row number).
 
@@ -142,7 +142,7 @@ Example, ticket #232 (warehouse manager cannot see the receipt date on a deliver
 | | Text |
 |---|---|
 | Bad reply | "stock.picking.date_done is empty because the move was validated in write mode, fixed in commit 3fa1c2 on branch fix/FR-174, stage 45." |
-| Good reply | "Dzień dobry, data przyjęcia nie pokazywała się, bo dostawa była zatwierdzona w starszy sposób. Poprawimy to do piątku i damy znać. Od Pana/Pani nic nie jest potrzebne. Zespół Odoo" |
+| Good reply | "Dzień dobry, data przyjęcia nie pokazywała się, bo dostawa była zatwierdzona w starszy sposób. Poprawimy to do piątku i damy znać. Od Pana/Pani nic nie jest potrzebne. Twój Przyjaciel Kamil" |
 | Bad note | "Agent: ran SQL on stock_picking, 14 rows null, patched view xml, build 8841 green, correction: time was 11:40 not 10:40." |
 | Good note | "Agent: data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie. Szczegóły w wierszu rejestru." |
 
