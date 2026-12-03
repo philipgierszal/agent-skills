@@ -125,6 +125,27 @@ Open a problem when two or more tickets share a cause, when an incident's cause 
 
 Every message: in the requester's language, short, one subject, signed as the profile says. Start each internal note with `Agent:` so the next agent can tell agent work from human work. Use the system's own reply and note features; send nothing by e-mail or any other channel.
 
+## Two audiences
+
+Every ticket has two readers, and each sees only its own text (owner, 2026-12-03: the requester was confused by technical language and by a stream of corrections).
+
+- **The requester** sees only the reply message. Plain language of the requester, short, no technical terms: no model or field names, ids, commits, branches, FR or register numbers, stage ids. Say what happened, what we will do, when, and what they need to do (if anything). One message per real change, never a stream.
+- **The owner** sees the internal notes. Short and descriptive, in business words: what was found, what is decided or needed. No raw logs, SQL, field names or step-by-step tool output. The technical trail goes to the register row in Git, not to the ticket.
+- **No correction notes** for times or dates. If a note was wrong, edit it in place, or post one corrected note that replaces it; never add "correction:" messages. Read the clock before writing any time.
+
+Reply template: one line on what happened, one on what we do and by when, one on what the requester must do ("nothing" is a valid answer), then the signature.
+
+Internal note template: `Agent:` + what was found (in business words) + what is decided or what the owner must decide + where the technical trail is (register row number).
+
+Example, ticket #232 (warehouse manager cannot see the receipt date on a delivery):
+
+| | Text |
+|---|---|
+| Bad reply | "stock.picking.date_done is empty because the move was validated in write mode, fixed in commit 3fa1c2 on branch fix/FR-174, stage 45." |
+| Good reply | "Dzień dobry, data przyjęcia nie pokazywała się, bo dostawa była zatwierdzona w starszy sposób. Poprawimy to do piątku i damy znać. Od Pana/Pani nic nie jest potrzebne. Zespół Odoo" |
+| Bad note | "Agent: ran SQL on stock_picking, 14 rows null, patched view xml, build 8841 green, correction: time was 11:40 not 10:40." |
+| Good note | "Agent: data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie. Szczegóły w wierszu rejestru." |
+
 ## Escalation
 
 Stop and ask the owner (through the place the profile names, never through the requester) when:
