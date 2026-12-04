@@ -66,9 +66,25 @@ Typography (Polish)
 - [ ] Month names lower-case; "r." after a year in prose ("w 2027 r.").
 - [ ] No title-case headings: "Plan kont i konta segmentowe", not "Plan Kont I Konta Segmentowe".
 
+## Raport i prezentacja dla zarządu — wzorzec (badanie 4.12)
+
+Dla opracowania o wyborze, wdrożeniu lub pokryciu funkcjonalnym ERP: pełny wzorzec w [references/raport-dla-zarzadu.md](references/raport-dla-zarzadu.md). Najważniejsze zasady:
+
+1. Struktura: streszczenie dla zarządu → cel i zakres → stan obecny → kryteria → zakres funkcjonalny wg obszarów → rekomendacja i warianty → ryzyka → harmonogram → koszty → decyzje → załączniki.
+2. Rejestr formalny i bezosobowy: „rekomenduje się”, „zakres obejmuje”, „należy”.
+3. Bez „my/nasz/widzimy” i bez drugiej osoby.
+4. Bez potocznych czasowników pracy zespołu („dobudowaliśmy”, „czeka na”, „zostaje”).
+5. Pokrycie w stałej skali: Standard / Konfiguracja / Rozszerzenie / Poza zakresem; stan realizacji jako osobna oś.
+6. Liczby z mianownikiem zamiast „ponad połowa”, „kilkanaście”, „w większości”.
+7. Jedno pojęcie, jedna nazwa; słownik w załączniku.
+8. Ryzyko z działaniem i właścicielem; decyzja z terminem i skutkiem braku decyzji.
+9. Streszczenie samodzielne, do jednej strony.
+10. Rysunki i tabele z numerem i podpisem; kolor nie jest jedynym nośnikiem znaczenia.
+
 ## References
 
 - [CFO document template and comparison patterns](references/templates.md)
 - [Terminology: Odoo screen labels vs. accounting terms, calques](references/terminology.md)
 - [Before and after examples](references/examples.md)
+- [Raport i prezentacja dla zarządu: struktura, rejestr, fit-gap, przykłady](references/raport-dla-zarzadu.md)
 - [Sources and how they were used](references/sources.md)
