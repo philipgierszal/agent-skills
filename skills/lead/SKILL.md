@@ -54,6 +54,10 @@ A lead hands over only when (a) the owner opens a new `/lead` session, or (b) th
 
 When a builder or other subagent stops partway (step or turn limit, partial result), the lead resumes that same agent at once with a short message ("continue from where you stopped; the brief is unchanged"). It does not wait for the next heartbeat or for the owner, and does not start a fresh agent while the old one can be resumed. If a worker session died, start a fresh one with the brief and its register row.
 
+## Names of folders, files and branches
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Common mistakes
 
 | Mistake | Instead |

@@ -151,6 +151,10 @@ Give a path or link for every deliverable.
 
 Stop only for a question or decision that is the owner's, asked as above. "Should I continue?", a status report, a finished sub-step and a choice the rules settle are not reasons to stop. Waiting for a build or another session is not stopping: leave a watcher that wakes you, and continue when it reports. At the session's step cap, write the state file, hand the rest to a fresh session, and say so in one line.
 
+## Names of folders, files and branches
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Common mistakes
 
 | Mistake | Instead |

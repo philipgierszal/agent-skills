@@ -55,6 +55,10 @@ Default tolerances (the charter may override): time ±15 % of appetite per miles
 
 Follow [kick-off](references/kickoff.md): read the repository or brief, classify the kind, write the charter draft, ask one batch of questions, create the project from the kind's template (owner's yes), plan the first milestone, link the asks-register row and the tracker project both ways, and report with Done / Not done / Needs you.
 
+## Names of folders, files and branches
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Related skills
 
 - `odoo-project`: the tracker adapter for Odoo Project (script, configuration, Odoo mapping).

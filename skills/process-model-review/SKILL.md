@@ -79,6 +79,10 @@ Old mappings (such as a vendor's mapping from years ago) are a starting point, n
 6. **Rules, controls and KPIs.** Check each page for them.
 7. **Readability test.** Read each page as a new employee in that role and note where you could not tell what to do next.
 
+## Names of folders, files and branches
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Output
 
 - One findings table per process: ID, check, evidence (file:line or query), severity, recommendation.

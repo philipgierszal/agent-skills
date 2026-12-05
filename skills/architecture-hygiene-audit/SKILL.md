@@ -27,7 +27,7 @@ Every invocation—including a focused SOLID, DRY, dependency-rule, or repositor
 
 ### 1. Freeze scope and create the inventory
 
-Resolve this skill's directory as `SKILL_ROOT`. Resolve the target Git root and record revision, branch, dirty state, submodules, and workspaces. Create the audit output outside the repository (OS temp by default) before generating any artifacts.
+Resolve this skill's directory as `SKILL_ROOT`. Resolve the target Git root and record revision, branch, dirty state, submodules, and workspaces. Create the audit output outside the repository (OS temp by default), in a folder named by the audited repository and date, never by a ticket id before generating any artifacts.
 
 Run:
 

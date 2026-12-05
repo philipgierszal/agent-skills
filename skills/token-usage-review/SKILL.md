@@ -40,4 +40,4 @@ Treat the numbers as estimates: list prices, not the bill, and line counts inclu
 
 Write five to ten lines: total value, the top two or three causes with run names, and one or two concrete changes for the next batch. When the same cause shows up in two reports in a row, propose a one-line change to the project's agent instructions; don't edit them without the owner's yes.
 
-Save the report where the owner asked (for example a dated file in a local reports folder). Never put transcript content, secrets or personal data in a repository.
+Save the report where the owner asked (for example a dated file in a local reports folder named by topic and period, such as `token-usage-review-2026-12`, never by a ticket id). Never put transcript content, secrets or personal data in a repository.

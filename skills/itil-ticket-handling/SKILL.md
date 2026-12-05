@@ -167,6 +167,10 @@ Stop and ask the owner (through the place the profile names, never through the r
 
 Write the escalation as one question with options and a recommendation, and note on the ticket (internally) that it waits for the owner.
 
+## Names of folders, files and branches
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Each run
 
 1. Find tickets that are **new** (no agent note yet) or **waiting on the agent** (the requester wrote after the agent's last entry, or a step finished elsewhere). If none, end at once.

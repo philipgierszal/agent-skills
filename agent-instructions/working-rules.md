@@ -18,6 +18,10 @@ These rules come from reviewing a real collaboration (November 2026). The owner 
 9. **Side sessions never open pop-ups.** A pop-up in a session started from another one does not reach the owner's phone, even with Remote Control on, and the session blocks. A side session ends its turn with its questions, each with options and a recommendation, under a heading `Questions for the owner`. The parent session asks them as pop-ups and sends the answers back, quoting the owner's words. Never message a session that is blocked on a pop-up: the message queues and restarts it later. Status updates to the owner use plain words, not session jargon.
 10. **Never ask the owner for "go".** When the owner asks for something, start it at once. If the app refuses to start a new session (it does in turns triggered by a background event or by a pop-up answer), hand the work to an idle linked session, or do it in this session. Stop only for a real clarifying question, asked as a pop-up.
 
+## Names and files
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Working economy
 
 Measured on one project (10–14 November 2026): over 99% of tokens went on re-reading context, and runs over 200 steps took half of everything. Cost is roughly steps × context per step × model price.

@@ -20,6 +20,10 @@ This repository publishes reusable Agent Skills. Keep the installable boundary s
 - Treat analyzer output as evidence, not ground truth. Keep limitations and counter-evidence visible.
 - Use relative links within a skill so the installed directory remains self-contained.
 
+## Names
+
+- **Meaningful names.** Name every folder, file, branch and worktree by what it contains, uniquely (topic, plus a date when it repeats): `process-model-review-2026-12`, never `z1428`. A register or ticket id belongs inside documents, register rows and commit messages, not in a path. Every file is linked from its parent README or index; no orphans.
+
 ## Verification
 
 Run focused tests while editing, then the full contract before handoff:

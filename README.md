@@ -52,7 +52,7 @@ Audit every file in this repository. Map file and symbol relationships, then ide
 
 ## Shared working rules
 
-[`agent-instructions/`](agent-instructions/working-rules.md) holds general rules for working with an owner and for spending tokens well, learned from a real project. `python agent-instructions/install.py` writes them into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` between markers, keeps everything else in those files, and links this repository's skills for both agents.
+[`agent-instructions/`](agent-instructions/working-rules.md) holds general rules for working with an owner and for spending tokens well, learned from a real project. `python agent-instructions/install.py` writes them into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` between markers, keeps everything else in those files, and links this repository's skills for both agents. They include the naming rule: folders, files, branches and worktrees are named by content and unique, never by a ticket id; every file is linked from its parent index.
 
 ## Skill catalog
 
