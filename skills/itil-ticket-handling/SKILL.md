@@ -64,6 +64,8 @@ Internal note: `Agent: classified as <type>, priority <P> (impact <x>, urgency <
 
 Ask only what you cannot find yourself. Read the screen, the record, the configuration and the logs first, and reproduce on a test copy.
 
+**The agent solves the ticket, not the requester.** The agent reproduces the problem itself on a test copy, as a user with the requester's role, and understands it; the requester gets back a result or a question about data that exists in no system, never a task. Reason: the agent is the system expert, and handing work back to the requester wastes the time of the person who asked for help.
+
 **Reproduce before you ask (hard gate).** You are the system expert, not the requester. Before any question, act out what the requester described, as a user with their role on a test copy: click the same path, add the same kind of record, and see what they see, with a screenshot. Then write in the internal note what you reproduced (steps, record, screenshot) and what it means. A question is allowed only for a fact the system cannot show you (their intent, a business rule, an example they have in mind), and it must state what you already found ("I added two products to an offer and each line asked for a currency; do you want…?"). Never ask the requester to explain what the system does or where a field is.
 
 When a question remains:

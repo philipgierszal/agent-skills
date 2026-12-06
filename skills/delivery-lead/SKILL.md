@@ -42,6 +42,8 @@ Every feature goes through these steps in order. A step with nothing to do is sk
 | 7 | Release | PM | Released in its lane and checked where users work | release time and check in the row |
 | 8 | Board | PM | Row status, result and next step are current; the board is refreshed | board shows the new state |
 
+**Process first, then build.** Before any build, the process page exists with the as-is state and the gaps; one separate agent works each step and each screenshot analysis; every word the owner said has a register row with the exact quote and the time, in the same turn. Reason: the register and the as-is map exist so that nothing the owner said is missed, and a build started without them drops requirements.
+
 Details for steps 3, 5 and 6: [options note](references/options-note.md), [briefs and verification](references/briefs-and-verification.md).
 
 ## Finish first: the queue
