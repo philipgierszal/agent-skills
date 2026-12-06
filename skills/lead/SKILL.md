@@ -50,7 +50,7 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 
 Sessions auto-compact and there is no documented step cap, so a lead runs continuously in goal mode (owner, 2026-12-03, Z-1227: "Lead never hands over"). It does not write a hand-over at about 100 steps and does not ask the owner for a new session because it has been busy long.
 
-**Exception: context size (owner 2026-12-05, „Hand over at 400k”).** Each step re-reads the whole context; above ~400k tokens that is the biggest cost (token audit 5.12: 69% of spend). When the lead's context passes ~400k, it brings the lead file fully up to date, pushes it, and asks the owner (pop-up + push) to open a new session and type `/lead`. The release worker starts fresh for every release round („Fresh per round”), with its state in its notes file; long lanes get a fresh session daily.
+**Exception: context size (owner 2026-12-05, „Hand over at 400k”).** Each step re-reads the whole context; above ~400k tokens that is the biggest cost (token audit 5.12: 69% of spend). When the lead's context passes ~400k, the hook `~/.claude/hooks/lead_context_guard.py` (UserPromptSubmit + PostToolUse; a prompt starting `/lead` marks the current lead in `~/.optiguard/lead/current.json`) tells it to hand over: it brings the lead file fully up to date, pushes it, starts the manual scheduled task `lead-successor` (a fresh session that runs `/lead`), sends a push and stops routing (owner 2026-12-06, „Keep 400k, automatic”, measured as context size). This is the one case where a lead starts its successor: the successor leads with background subagents and the lead-runner tasks, since its own session starts may be refused. The release worker starts fresh for every release round („Fresh per round”), with its state in its notes file; long lanes get a fresh session daily.
 
 A lead hands over only when (a) the owner opens a new `/lead` session, or (b) the session dies. In both cases the lead file must already be current, because the lead keeps it updated whenever a worker starts, ends or waits (see Leading). The new lead then follows "Taking over", and the old one passes anything that reaches it to the new lead.
 
@@ -66,7 +66,7 @@ When a builder or other subagent stops partway (step or turn limit, partial resu
 
 | Mistake | Instead |
 | --- | --- |
-| A lead starts its successor | The owner opens it with /lead; a session-started lead cannot start workers |
+| A lead starts its successor by hand | Only via the context-limit hook and `lead-successor`; otherwise the owner opens it with /lead |
 | Hand over at about 100 steps or on context size | Never on step count; keep running, sessions auto-compact |
 | A stopped builder waits for the heartbeat | The lead resumes the same agent at once |
 | A red department holds the whole batch | Drop only the red branch, release the rest |
