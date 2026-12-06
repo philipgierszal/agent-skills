@@ -63,6 +63,20 @@ class ReadBackTests(unittest.TestCase):
         self.assertEqual(values["user_ids"], [(6, 0, [7])])
         self.assertEqual(values["description"], "<p>a &lt;b&gt;<br/>c</p>")
 
+    def test_description_keeps_only_allowlisted_links(self):
+        allowed = ("https://github.com/acme/",)
+        text = ('x <a href="https://github.com/acme/repo/commit/1">commit</a> · '
+                '<a href="https://github.com/acme.evil.example/x">bad</a> · '
+                '<a href="javascript:alert(1)">js</a> <b>y</b>')
+        self.assertEqual(op.rich_text(text, allowed),
+                         '<p>x <a href="https://github.com/acme/repo/commit/1">commit</a> · '
+                         '&lt;a href=&quot;https://github.com/acme.evil.example/x&quot;&gt;bad&lt;/a&gt; · '
+                         '&lt;a href=&quot;javascript:alert(1)&quot;&gt;js&lt;/a&gt; &lt;b&gt;y&lt;/b&gt;</p>')
+        self.assertEqual(op.rich_text('<a href="https://github.com/acme/a?b=1&c=2">l & m</a>', allowed),
+                         '<p><a href="https://github.com/acme/a?b=1&amp;c=2">l &amp; m</a></p>')
+        self.assertEqual(op.rich_text('<a href="https://github.com/acme/x">x</a>'), op.rich_text('<a href="https://github.com/acme/x">x</a>', ()))
+        self.assertNotIn('<a ', op.rich_text('<a href="https://github.com/acme/x">x</a>'))
+
 
 class HealthTests(unittest.TestCase):
     def test_clean_task_has_no_findings(self):

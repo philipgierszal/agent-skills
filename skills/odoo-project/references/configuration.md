@@ -41,4 +41,5 @@ A JSON file with no secrets. Default `.agents/odoo-project.json` (relative to th
 | `template_projects` | Project ids that are templates: `projects` marks them, `health` skips them. |
 | `policy.time_log` | Set to `deny` where agents must not log time (for example when the agents' user has no employee). |
 | `backlog_stages` | Stage names that do not count as work in progress and are not flagged as stale (backlog, done, cancelled). |
+| `link_prefixes` | URL prefixes (end each with `/`) whose `<a href="URL">label</a>` stays a link in task descriptions; everything else is escaped. Default none: no links. |
 | `audit_log` | Append-only JSON lines: time, environment, user, action, model, ids, values, the owner's quoted approval, read-back result. |

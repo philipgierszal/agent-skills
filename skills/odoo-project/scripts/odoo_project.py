@@ -325,7 +325,24 @@ def health(odoo, args, config):
 
 # --- writes ---------------------------------------------------------------------------------------------------------
 
-def task_values(args):
+ANCHOR = re.compile(r'<a href="([^"<>\s]+)">([^<>]*)</a>')
+
+
+def rich_text(text, link_prefixes=()):
+    """Text for an Html field: everything escaped except ``<a href="URL">label</a>`` whose URL starts with one of
+    ``link_prefixes`` (configuration ``link_prefixes``, e.g. the organisation's GitHub and Odoo); no prefix, no link."""
+    parts, last = [], 0
+    for match in ANCHOR.finditer(text):
+        url, label = match.groups()
+        if not any(url.startswith(prefix) for prefix in link_prefixes):
+            continue
+        parts += [html.escape(text[last:match.start()]), '<a href="%s">%s</a>' % (html.escape(url), html.escape(label))]
+        last = match.end()
+    parts.append(html.escape(text[last:]))
+    return '<p>%s</p>' % ''.join(parts).replace('\n', '<br/>')
+
+
+def task_values(args, link_prefixes=()):
     values = {}
     for field, arg in (('name', 'name'), ('project_id', 'project'), ('stage_id', 'stage'),
                        ('date_deadline', 'deadline'), ('milestone_id', 'milestone'), ('parent_id', 'parent'),
@@ -336,18 +353,19 @@ def task_values(args):
         if getattr(args, arg, None):
             values[field] = [(6, 0, sorted(set(getattr(args, arg))))]
     if values.get('description'):
-        values['description'] = '<p>%s</p>' % html.escape(values['description']).replace('\n', '<br/>')
+        values['description'] = rich_text(values['description'], link_prefixes)
     return values
 
 
 def create_task(odoo, args, config):
     if not (args.name and args.project):
         raise OdooError('a task needs --name and --project')
-    return {'task': write(config, odoo, 'task_create', 'project.task', task_values(args), approval=args.owner_approved)}
+    values = task_values(args, config.get('link_prefixes', ()))
+    return {'task': write(config, odoo, 'task_create', 'project.task', values, approval=args.owner_approved)}
 
 
 def update_task(odoo, args, config):
-    values = task_values(args)
+    values = task_values(args, config.get('link_prefixes', ()))
     if args.state:
         values['state'] = args.state
     if not values:
