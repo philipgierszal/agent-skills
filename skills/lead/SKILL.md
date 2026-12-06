@@ -27,7 +27,7 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 
 ## Taking over (`/lead`)
 
-1. **Name the session** `Lead YYYY-MM-DD HH:MM` (local time), using the host's rename tool.
+1. **Name the session** `Lead YYYY-MM-DD HH:MM` (local time), using the host's rename tool, and **turn Remote Control on** for it (host tool, e.g. `set_remote_control self true`) so the owner sees the lead on the phone; a lead the owner cannot see does not lead (owner 2026-12-06: „I don't see the new lead?”).
 2. **Read** the lead file, the asks register's open rows, and the previous lead's last notes.
 3. **Record yourself** as the current lead in the lead file. Close the previous lead's line in the hand-over log, then commit and push at once.
 4. **Tell every running worker** in the file (and any other live session that reports to a lead): "The lead is now <title> (<id>); report here." Use the host's message tool.
