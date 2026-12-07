@@ -32,6 +32,8 @@ python -m pip install -r requirements-dev.txt
 4. Preserve deterministic, read-only behavior unless the skill explicitly documents and requires authorization for a side effect.
 5. Update the README catalog and verified example when the public contract changes.
 
+For skills that use credentials, document the supported access paths and include an evaluation case where authentication is unavailable.
+
 For a new stable skill, frontmatter must include a directory-matching `name`, trigger-rich `description`, `license`, `metadata.author`, and truthful `metadata.compatibility`. The portable Agent Skills specification defines `compatibility` at the top level, but the current Codex validator rejects it; this repository uses the metadata field temporarily and mirrors the requirement in the README. Every relative link must resolve within the installed skill directory. Do not add empty folders or client/plugin manifests that are not tested and maintained.
 
 ## Behavioral evidence
