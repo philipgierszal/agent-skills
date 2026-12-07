@@ -35,7 +35,11 @@ def with_block(text: str, block: str) -> str:
 
 
 def link(target: Path, source: Path, dry: bool) -> str:
-    if target.exists() or target.is_symlink():
+    if target.is_symlink() and not target.exists():  # dangling: copied from another computer (AI VM, Z-1541)
+        if dry:
+            return f"would relink {target} -> {source}"
+        target.unlink()
+    elif target.exists() or target.is_symlink():
         return f"kept {target}"
     if dry:
         return f"would link {target} -> {source}"
