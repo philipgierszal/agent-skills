@@ -15,7 +15,7 @@ Read the current project runbook and assignment. Identify the authorized test ta
 
 | What the task needs | Access path |
 | --- | --- |
-| A native screen, action, or screenshot | Reuse an authorized signed-in session. Verify the actual company and acting role in the client before operating. Use the installed computer-use skill. |
+| A native screen, action, or screenshot | Reuse an authorized signed-in session. Verify the actual company and acting role in the client before operating. Check sign-in through window titles or a documented status probe that reads window metadata only. Keep the client accessibility tree unread while sign-in is pending or uncertain. Accessibility output can expose unmasked login fields. Once sign-in is verified, use the installed computer-use skill. |
 | A supported read or write, or an explicitly approved API stand-in | Use the released, scoped Poligon service client. Prefer an already provisioned agent runner when it has the required access. |
 | A native login prompt and no signed-in session | If the installed tool blocks native sign-in, that boundary applies to alternative tools and forks. Check for an approved equivalent service action before interrupting the owner. If the task requires native evidence, keep that part pending and continue the independent checks. An attended workspace login can use KeePassXC's user-triggered password-only Auto-Type with the approved role selected. |
 
