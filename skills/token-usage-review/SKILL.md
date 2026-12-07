@@ -1,6 +1,6 @@
 ---
 name: token-usage-review
-description: Use when asked where coding-agent tokens went, to run a daily or after-batch token review, to compare Claude Code and Codex usage, or to choose which model and effort level to use for a kind of work.
+description: Use when asked where coding-agent tokens or wall-clock time went, what the bottlenecks were, to run a daily or after-batch token review, to compare Claude Code and Codex usage, or to choose which model and effort level to use for a kind of work.
 license: MIT
 metadata:
   author: philipgierszal
@@ -41,3 +41,13 @@ Treat the numbers as estimates: list prices, not the bill, and line counts inclu
 Write five to ten lines: total value, the top two or three causes with run names, and one or two concrete changes for the next batch. When the same cause shows up in two reports in a row, propose a one-line change to the project's agent instructions; don't edit them without the owner's yes.
 
 Save the report where the owner asked (for example a dated file in a local reports folder named by topic and period, such as `token-usage-review-2026-12`, never by a ticket id). Never put transcript content, secrets or personal data in a repository.
+
+## 4. Where the time went
+
+Run it daily and after each batch, next to the token report:
+
+```bash
+python <skill-dir>/scripts/time_report.py ~/lane-results/*.jsonl [~/.claude/projects/<project>/*.jsonl] --since-hours 24
+```
+
+It reads `claude -p --output-format stream-json` files and Claude Code transcripts, charges every gap between two main-thread records to one bucket (model, each tool, Bash split into git push, tests, wait loops, ssh, Odoo RPC, gh, waiting on background work by kind, dead time between runs) and prints the top sinks, the longest single calls and waits, Bash timeouts and background tasks killed at exit. Name the top bucket and propose its removal; when the same bucket tops two reports, propose a one-line rule.
