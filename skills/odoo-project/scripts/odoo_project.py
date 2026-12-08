@@ -203,8 +203,12 @@ def note(config, odoo, model, record_id, text, approval=None):
     """An internal note in the chatter (never an e-mail to followers)."""
     guard(config, 'task_comment', approval, odoo)
     body = '<p>%s</p>' % html.escape(text).replace('\n', '<br/>')
-    message = odoo.kw(model, 'message_post', [record_id], body=body, body_is_html=True,
-                      message_type='comment', subtype_xmlid='mail.mt_note', context=QUIET)
+    # The web client's own route takes the HTML body as Markup server-side; ``message_post(body_is_html=True)``
+    # over RPC logs a WARNING per note on Odoo 18+ ("use a Markup object instead").
+    reply = odoo.call('/mail/message/post', {
+        'thread_model': model, 'thread_id': record_id, 'context': QUIET,
+        'post_data': {'body': body, 'message_type': 'comment', 'subtype_xmlid': 'mail.mt_note'}})
+    message = (reply or {}).get('message_id')
     audit(config, odoo, 'task_comment', model, [record_id], {'body': text}, approval, bool(message))
     return message
 

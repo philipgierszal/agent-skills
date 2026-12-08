@@ -24,6 +24,6 @@ How the `project-management` framework maps onto Odoo 17-20 Project. Checked aga
 
 - `date_deadline` on tasks is a datetime in recent versions; the script compares the date part on read-back.
 - Assigning users sends "you have been assigned" e-mails unless the context suppresses it; the script always does.
-- `message_post` over RPC needs `body_is_html=True`, or the HTML shows as text.
+- Post an HTML note through the web client's route `/mail/message/post` (`thread_model`, `thread_id`, `post_data` with `body`, `message_type`, `subtype_xmlid`): it wraps the body in Markup server-side. `message_post(body_is_html=True)` over RPC works but logs a WARNING per call on Odoo 18+; without `body_is_html` the HTML shows as text.
 - A project template's conversion archives the original: duplicate first.
 - Odoo.sh staging database names change with every build: configure `db_pattern`, not `db`.
