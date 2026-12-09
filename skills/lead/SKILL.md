@@ -22,6 +22,7 @@ The project names one lead file in Git (Optiguard: `optiguard-procesy/docs/prowa
 - **Waiting on the owner:** each open question with its options.
 - **Next:** the ordered queue.
 - **Hand-over log:** one line per lead with its start and end time.
+- **Two ledgers** (see „Plan and check, never build”): the task ledger and the progress ledger.
 
 No personal data and no secrets go in it; people appear as their IDs. Workers read it to find the lead instead of remembering an id.
 
@@ -33,6 +34,15 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 4. **Tell every running worker** in the file (and any other live session that reports to a lead): "The lead is now <title> (<id>); report here." Use the host's message tool.
 5. **Archive the old lead sessions** once their open work is in the file, if the owner allowed it. Never archive a worker that is still running.
 6. **Report to the owner** in five lines or fewer: you are the lead, what is in progress, what waits on them. Ask any waiting question as a pop-up.
+
+## Plan and check, never build
+
+The lead only plans and checks progress (Magentic-One's orchestrator; Cursor's planner/worker split; Optiguard U6, Z-1601, 9.12). It keeps two ledgers in the lead file:
+
+- **Task ledger:** one row per piece of work: what, for whom (owner's words or register row), the acceptance condition, who does it, and its state. A row is added when work starts and closed only by a separate verifier's result.
+- **Progress ledger:** appended, never rewritten: one line per lead cycle (each time the lead reads its workers' results): the time from the clock, what moved since the last cycle (with a link or SHA), and what stands still and why. Two cycles in a row with the same row standing still: re-plan it (smaller task, better brief, second builder) or send it to the owner.
+
+The lead does not write code, does not review diffs and does not run tests itself; builders build, a fresh verifier checks, and „done” comes only from that verifier's verdict, never from the lead's own reading. Short reads to plan (a register row, a report's last lines) are fine.
 
 ## Leading
 
@@ -74,6 +84,8 @@ When a builder or other subagent stops partway (step or turn limit, partial resu
 | A stopped builder waits for the heartbeat | The lead resumes the same agent at once |
 | A red department holds the whole batch | Drop only the red branch, release the rest |
 | Two sessions both route work | Only the session named in the lead file leads; others forward to it |
+| The lead fixes or reviews code itself, or calls work done from its own read | Brief a builder; a fresh verifier's verdict closes the task-ledger row |
+| The progress ledger is rewritten each cycle | Append one line per cycle: what moved, what stands still |
 | Workers remember an old lead id | Workers read the lead file before messaging |
 | A side session opens a pop-up | It sends the question to the lead |
 | Session start refused, lead asks the owner for a message | Queue row R-… + `run_scheduled_task` on a runner task, same turn |
