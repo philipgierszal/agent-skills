@@ -104,4 +104,16 @@ Assignee, team, priority, tags, customer, SLA, and any record other than the tic
 
 ## One audience in Odoo
 
-Agents post only internal notes (`mail.mt_note`), never messages to followers (`mail.mt_comment`): followers are notified by e-mail, notes are not, and the requester reads the notes anyway (owner, 2026-12-03). Write the notes in plain language without technical terms (see "One audience" in SKILL.md). Sign messages with the two-line signature from SKILL.md. To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.
+Agents post only internal notes (`mail.mt_note`), never messages to followers (`mail.mt_comment`): followers are notified by e-mail, notes are not, and the requester reads the notes anyway (owner, 2026-12-03). Write the notes in plain language without technical terms (see "One audience" in SKILL.md). Sign messages with the two-line signature from SKILL.md.
+
+**The requester is pinged in Odoo** (owner, 2026-12-09, ticket #329: "she should also get odoo notifications and pings"). A silent note reaches nobody, so an answer meant for the requester is an internal note that @mentions them, when their user's `notification_type` is `inbox` (the ping stays in Odoo: bell, inbox, phone app; no e-mail):
+
+```python
+mention = Markup('<a href="/odoo/res.partner/%d" class="o_mail_redirect" data-oe-id="%d" data-oe-model="res.partner" target="_blank">@%s</a>') % (pid, pid, name)
+kw('helpdesk.ticket', 'message_post', [ticket_id], body=f'<p>Agent: {mention}, …</p>', body_is_html=True,
+   message_type='comment', subtype_xmlid='mail.mt_note', partner_ids=[pid])
+```
+
+Read back that `mail.notification` for the requester exists with `notification_type` `inbox`. A requester with `notification_type` `email` would get a real e-mail from the mention: post the note without `partner_ids` and ask the owner. The requester of an Optiguard „Zgłoś” report also follows its Notes and Stage Changed subtypes when they are an inbox user (`optiguard_helpdesk_category` 20.0.1.5.4), so every note and stage change pings them.
+
+To fix a wrong note, change its body in place (`mail.message` `write` on `body`) or post one replacing note; never post "correction:" notes.
