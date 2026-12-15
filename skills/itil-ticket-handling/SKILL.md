@@ -58,7 +58,7 @@ Read the whole ticket: title, description (forms often add the page, record and 
 - **Register.** One register row per ask, before any other work, with the ticket number in it. A product change also gets a requirement in the requirements list. Cite both IDs in the internal note.
 - **Owner decides scope.** Register the ticket as "pending owner decision". Create no requirement (FR/NFR) and no feature branch until the system owner decides whether to implement it and how to classify it; clarifying questions to the requester go ahead meanwhile. The requirement above is created only after that decision. When the profile names an owner's decision field on the ticket, that field is the gate: read it on every run, build only when it holds an approved value, and never set it yourself (only the owner does).
 
-Internal note: `Agent: classified as <type>, priority <P> (impact <x>, urgency <y>). Register <Z-id>; requirement <FR-id or "none">. <one-line analysis>.`
+Internal note: `Classified as <type>, priority <P> (impact <x>, urgency <y>). Register <Z-id>; requirement <FR-id or "none">. <one-line analysis>.`
 
 ### 3. Clarified
 
@@ -125,7 +125,7 @@ Open a problem when two or more tickets share a cause, when an incident's cause 
 | Message to the requester (Optiguard: agents never post it, only a human; agents write the same text as an internal note) | the requester and the team | acknowledgement, questions, progress in plain words, resolution, confirmation request | internal IDs, branch names, stack traces, other people's names |
 | Stage change | everyone | the state table above | a stage the work has not reached |
 
-Every message: in the requester's language, short, one subject, signed as the profile says. Start each internal note with `Agent:` so the next agent can tell agent work from human work. Use the system's own reply and note features; send nothing by e-mail or any other channel.
+Every message: in the requester's language, short, one subject, signed as the profile says. Never start a message or note with „Agent:” or any other label (owner 14.12: „remove Agent:”); the author and signature already show who wrote it. Use the system's own reply and note features; send nothing by e-mail or any other channel.
 
 ## One audience: the requester reads everything
 
@@ -143,7 +143,7 @@ Serdecznie pozdrawiam,
 Twój Przyjaciel Kamil
 ```
 
-Internal note template: `Agent:` + what was found (plain words) + what is decided or what is needed. The register row number is not written on the ticket.
+Internal note template: what was found (plain words) + what is decided or what is needed. The register row number is not written on the ticket.
 
 Example, ticket #232 (warehouse manager cannot see the receipt date on a delivery):
 
@@ -154,8 +154,8 @@ Example, ticket #232 (warehouse manager cannot see the receipt date on a deliver
 
 Serdecznie pozdrawiam,
 Twój Przyjaciel Kamil" |
-| Bad note | "Agent: ran SQL on stock_picking, 14 rows null, patched view xml, build 8841 green, correction: time was 11:40 not 10:40." |
-| Good note | "Agent: data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie." |
+| Bad note | "Ran SQL on stock_picking, 14 rows null, patched view xml, build 8841 green, correction: time was 11:40 not 10:40." |
+| Good note | "Data przyjęcia brakuje na 14 dostawach z listopada; przyczyna jest znana, poprawka jest mała i bezpieczna. Czeka na zgodę na wydanie." |
 
 ## Escalation
 
