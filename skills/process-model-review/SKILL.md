@@ -56,6 +56,12 @@ Old mappings (such as a vendor's mapping from years ago) are a starting point, n
 **Systems**
 - Every step names the system and the document or record it creates.
 - Steps outside any system are marked as such.
+- Every as-is step carries its evidence, or an explicit exception with a reason:
+  - a reference to the legacy or reference process map (diagram number or catalogue code);
+  - a dated interview with the role that performs the step (written answers or someone else's proxy answers count only once the process owner accepts them);
+  - a screenshot of the current system for that step, registered where the model is built from;
+  - the target step that covers it, with a screenshot of the target system.
+- If the repository has a gate for this (for example a ratchet baseline of known gaps), run it and report its counts; an edited step must be complete.
 
 **Controls**
 - Segregation-of-duties pairs, for example:
