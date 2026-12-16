@@ -57,6 +57,16 @@ kw('helpdesk.ticket', 'message_post', [ticket_id],
 
 **HTML over JSON-RPC.** A string body arrives as a plain `str`, not a `Markup`, so `message_post(body='<p>…</p>')` stores it escaped and the reader sees raw tags (`<p>`, `<ol>`). Either pass `body_is_html=True` with HTML, as in these examples (Odoo logs a warning for internal users; harmless), or send plain text with no tags at all (its line breaks collapse, so keep it to one short paragraph). Never send tags without `body_is_html=True`. Escape any text quoted from the requester with `html.escape` before putting it into an HTML body.
 
+## Links in every message
+
+Every ticket or chat message links what it names (owner, 2026-12-16: „use links to simplify movement, links to knowledgebase if applicable and for example links to orders”):
+
+- each document is a clickable link to its record, `<a href="https://<host>/odoo/<model>/<id>">MG/WZ/00298</a>` (for example `stock.picking`, `sale.order`, `purchase.order`, `account.move`, `helpdesk.ticket`);
+- when a how-to exists, link the Knowledge article (`/odoo/knowledge/<id>`); search `knowledge.article` by name first;
+- conversations with an employee happen in a group chat that includes the owner, never 1:1 and never in OdooBot's chat (OdooBot answers every message there).
+
+Read the posted body back: the links must render (no `&lt;a`).
+
 ## Message to the requester
 
 Optiguard override (owner, 2026-12-03): agents do not use this call; they post the same text as an internal note (`mt_note`, no `partner_ids`), because a message to followers goes out as a real e-mail. Only a human may send a message.
