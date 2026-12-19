@@ -7,7 +7,7 @@ How to do each lifecycle step on an Odoo Helpdesk ticket (`helpdesk.ticket`, Odo
 Several agent sessions can watch the same queue, so the requester gets the same news twice unless one place checks before every post. When the site has a posting helper, it is the **only** way an agent posts on a ticket; the `message_post` snippets below then describe what the helper does, not something to run. At Optiguard:
 
 ```bash
-python3 ~/work/optiguard-procesy/scripts/ticket_post.py <ticket id> <body file> [--reason odczyt|pytanie|korekta] [--stage <name>] [--ping] --apply
+python3 ~/.optiguard/vm-hooks/ticket_post.py <ticket id> <body file> [--reason odczyt|pytanie|korekta] [--stage <name>] [--ping] --apply
 ```
 
 Without `--apply` it only says whether the post would pass. It refuses a second agent message within 4 hours unless the requester wrote since, the stage changed (or this call changes it), or the post is a real change: a production fix read back (`odczyt`), a question (`pytanie`) or a correction (`korekta`). The same text is refused within 24 hours whatever the reason. It adds the signature, checks the language and reads the message back. A refusal means: post nothing.
