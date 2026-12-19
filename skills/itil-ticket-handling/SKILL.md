@@ -127,6 +127,8 @@ Open a problem when two or more tickets share a cause, when an incident's cause 
 
 Every message: in the requester's language, short, one subject, signed as the profile says. Never start a message or note with „Agent:” or any other label (owner 14.12: „remove Agent:”); the author and signature already show who wrote it. Use the system's own reply and note features; send nothing by e-mail or any other channel.
 
+**One voice.** One message per real change, whoever posts it. Before posting, check what the agents already said on the ticket; if the requester has not written since and nothing changed, post nothing. Where the site has a posting helper that checks this, it is the only write path (see the adapter).
+
 ## One audience: the requester reads everything
 
 Everything posted on a ticket, message or internal note, is read by the requester (owner, 2026-12-03, replaces the earlier "two audiences" rule: the requester also sees the notes).
