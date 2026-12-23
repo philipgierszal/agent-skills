@@ -108,7 +108,7 @@ A hand-off between sessions is "read the state file", not a story.
 
 The builder makes one change, pushes its branch and exits; it never waits for CI or a platform build. A small watcher script notices the build result and a fresh read-only verifier checks it. Documentation and tutorials never wait on builds: steps not built yet are marked as such with today's workaround.
 
-- **Small and inside the agent's session budget** (about 50-80 steps per feature): build it, test first, run the repository's gate once, commit and push.
+- **Small and inside the agent's token budget** (no step cap): build it, test first, run the repository's gate once, commit and push.
 - **Otherwise**: write a builder's brief and start one fresh session for it, with the model the profile names for the work. The brief is the builder's only context; the template is in [briefs and verification](references/briefs-and-verification.md). The lead reviews the result against the brief, not the whole repository.
 
 Status moves to "written, not verified" only when the commit is on the shared branch and the gate passed. Never call something implemented that nobody saw working.
@@ -151,7 +151,7 @@ Give a path or link for every deliverable.
 
 ## Never stop half way
 
-Stop only for a question or decision that is the owner's, asked as above. "Should I continue?", a status report, a finished sub-step and a choice the rules settle are not reasons to stop. Waiting for a build or another session is not stopping: leave a watcher that wakes you, and continue when it reports. At the session's step cap, write the state file, hand the rest to a fresh session, and say so in one line.
+Stop only for a question or decision that is the owner's, asked as above. "Should I continue?", a status report, a finished sub-step and a choice the rules settle are not reasons to stop. Waiting for a build or another session is not stopping: leave a watcher that wakes you, and continue when it reports. There is no step cap. At the session's token budget, write the state file, hand the rest to a fresh session, and say so in one line.
 
 ## Names of folders, files and branches
 

@@ -14,7 +14,7 @@ Design: <the chosen option and the design points from the state file>.
 Test: <failing test first, or the real run on which test copy>.
 Environment: <where it may write without asking>; never <production systems>.
 Lane: <small / normal>.
-Model: <model and effort from the profile>. Step cap: <50-80>.
+Model: <model and effort from the profile>. Token budget: <from the profile>; no step cap.
 Stop only for: a data question or an owner decision. End the first turn with
 `Questions for the owner` (options and a recommendation each) if there are any,
 and build only after the answers.
@@ -44,7 +44,7 @@ Also check: <the requirement text vs the code (spec compliance), the diff for
 correctness, any document that must change with it>.
 Evidence to return: pass/fail per acceptance check, how and when checked,
 anything that differs from the brief.
-Model: <cheaper model for reading, unless production or security>.
+Model: <the profile's model for this kind of check>.
 ```
 
 Only the verifier's pass lets the row move to "done, verified", with `Checked by:` naming the verifying session, and how and when. A pass on a test copy verifies the build; "done, verified" for a released change needs the check where users work.

@@ -15,14 +15,16 @@ Prices are Anthropic list prices per million tokens (checked 2026-11-14). On a s
 
 ## Which model for which job
 
+The owner's current picks have one home and win over this table: the „Models” line of the work folder's `AGENTS.md` (elsewhere: the project's own instructions). The table gives the reasons and covers jobs the picks don't name; a model without a version means the version the picks name.
+
 | Job | Model | Effort | Why |
 | --- | --- | --- | --- |
-| Planning, brief writing, reviewing a result against its brief | Opus 5.5 | medium | Judgement matters, but the session should stay short |
-| Implementing a slice (new feature, data model, integration) | Opus 5.5 | medium; high if the first attempt failed | Best code per token; high pays off only on hard problems |
-| Architecture, data-migration design, production-touching change, security review | Opus 5.5 | high | A mistake costs more than the tokens |
+| Planning, brief writing, reviewing a result against its brief | Opus | medium | Judgement matters, but the session should stay short |
+| Implementing a slice (new feature, data model, integration) | the owner's pick for builders | medium; high if the first attempt failed | Best code per token; high pays off only on hard problems |
+| Architecture, data-migration design, production-touching change, security review | Opus | high | A mistake costs more than the tokens |
 | Stuck after two attempts on Opus at high | Fable 5.2 | high | Twice the price; use it to unblock, not by default |
-| Mechanical edits: renames, link fixes, doc rewrites, branch clean-up, gate runs | Sonnet 5.5 | low or medium | Half the price; no deep reasoning needed |
-| Review of one diff (not the whole repo) | Sonnet 5.5 | medium | Reads the change, reports a few findings |
+| Mechanical edits: renames, link fixes, doc rewrites, branch clean-up, gate runs | Sonnet | low or medium | Half the price; no deep reasoning needed |
+| Checking a finished change (one diff, not the whole repo) | the owner's pick for verifiers | medium | Reads the change, reports a few findings |
 | Searching, reading, "where is X", log reading | Haiku 5.5 (or the Explore agent) | low | 40× cheaper than Opus; the answer is a location, not a design |
 | Daily token report | Sonnet 5.5 or Haiku 5.5 | low | The script does the counting; the model only summarises |
 
@@ -38,5 +40,5 @@ Raise effort only after a lower level visibly failed. Judge by cost per finished
 ## How to set them in Claude Code
 
 - Session model and effort: the model picker in the app, or `/model` and `/effort` in a terminal session.
-- Subagents: pass `model` (`haiku`, `sonnet`, `opus`) when spawning; agent files take `model:` and `effort:` in their frontmatter.
+- Subagents: named agent types carry `model:` and `effort:` in their file's frontmatter; don't override them. Pass `model` when spawning only for a type without its own model.
 - Codex: `model` and `model_reasoning_effort` in `~/.codex/config.toml`, or per run with `-c`.

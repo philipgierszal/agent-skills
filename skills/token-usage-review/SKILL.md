@@ -20,7 +20,7 @@ python <skill-dir>/scripts/usage_report.py --hours 24 --repo <repo> [--repo <rep
 - `--hours` sets the window (24 for a daily review; the length of the batch otherwise).
 - `--match <text>` keeps only Claude transcripts whose path contains the text, such as a project name.
 - `--repo` counts code, test and doc lines on each repository's checked-out branch, so tokens can be set against output.
-- `--max-steps`, `--max-context` and `--budget` set the flag thresholds (defaults 100 steps, 200k context, 60M input tokens per run).
+- `--max-steps`, `--max-context` and `--budget` set the flag thresholds (defaults 100 steps, 200k context, 60M input tokens per run). They only mark runs in the report; they are not limits for a worker.
 
 It prints Markdown: list-price value, the share spent re-reading context, subagent share, model mix, the most expensive runs, flags, Codex totals and lines changed.
 
@@ -30,7 +30,7 @@ Look at these, in order:
 
 1. **Long runs.** Flagged runs over the step limit cost the most, because each step re-reads the whole context. Name the task and say how it should have been split.
 2. **Big contexts.** A median above 200k means the session dragged a long history. One fresh session per task with a short brief fixes it.
-3. **Expensive model on cheap work.** A subagent on Opus or Fable that only read files should have been Haiku or Sonnet. See [model and effort](references/model-and-effort.md).
+3. **Expensive model on cheap work.** A subagent on Opus or Fable that only searched or read files should have been on a cheaper model. A verifier also only reads; its model is the owner's pick, not a finding. See [model and effort](references/model-and-effort.md).
 4. **Read:write ratio.** Above 3:1 usually means re-reading the same files or auditing instead of building.
 5. **Output.** Compare lines added with value spent. Deleted lines show churn; note what was thrown away and why.
 

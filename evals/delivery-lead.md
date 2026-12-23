@@ -14,3 +14,8 @@
 | Small-change lane | Small fixes waited for the next large release | Same-day test environment, one daily release at the profile's time after one approval for the day's list |
 
 - What this record does not yet show: a full run of one feature through all eight steps with the new skill, and its effect on the median age of open features. Record that run here (feature, steps, dates, verifier) when it happens, and the register's open-feature count and median age one week after the skill was installed.
+
+## 2026-12-23, no step cap
+
+- The skill told builders "about 50-80 steps" and "Step cap: <50-80>", against the owner's rule of 2026-12-03 (no step cap; the token budget stays). Removed on the owner's yes of 2026-12-23. The verifier's brief takes its model from the profile instead of "cheaper model".
+- `tests/test_agent_instructions.py` fails when an instruction or a skill sets a step limit again. Not shown yet: the effect on stopped runs.

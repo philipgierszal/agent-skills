@@ -8,3 +8,8 @@
 - Limits: list prices, not the bill; Haiku 5.5's cache-read price is estimated; line counts include formatting and generated files; Codex sessions are counted by file modification time.
 
 Unit tests (`tests/test_usage_report.py`) cover only the pure functions: tool classification, price lookup and cost. Parsing is checked by running the script on real logs, not on invented transcripts.
+
+## 2026-12-23, model picks in one place
+
+- The guide named a cheaper model for checking a diff, against the owner's current pick. It now points to the picks' one home and keeps the reasons; report step 3 no longer counts a verifier on its picked model as waste. The script and its flags are unchanged, so a read-only verifier is still flagged and has to be read with that note.
+- Checked by `tests/test_agent_instructions.py`; no new run on real logs.
