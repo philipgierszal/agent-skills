@@ -15,7 +15,7 @@ Prices are Anthropic list prices per million tokens (checked 2026-11-14). On a s
 
 ## Which model for which job
 
-The owner's current picks have one home and win over this table: the „Models” line of the work folder's `AGENTS.md` (elsewhere: the project's own instructions). The table gives the reasons and covers jobs the picks don't name; a model without a version means the version the picks name.
+The owner's current picks have one home and win over this table: `optiguard-procesy/docs/zasady.md` „Kto buduje i kto sprawdza” (elsewhere: the project's own instructions). The table gives the reasons and covers jobs the picks don't name; a model without a version means the version the picks name.
 
 | Job | Model | Effort | Why |
 | --- | --- | --- | --- |

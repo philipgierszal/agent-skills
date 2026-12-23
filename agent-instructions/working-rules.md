@@ -40,7 +40,7 @@ Measured on one project (10–14 November 2026): over 99% of tokens went on re-r
 - At the brief's token budget or after two failed fixes, hand off (rule 8): write the status, split the rest into a fresh session, and keep the work moving. After two failed fixes, change approach or ask the owner one clarifying question.
 - A planning session hands off to a fresh session at its context card (about 200k, the project's lead file), with a written status brief.
 - A night or batch slice covers one area with at most about 6 processes; walks and doc sweeps are separate slices (owner, 2026-11-19).
-- Choose the model for the job: the owner's current picks are the „Models” line of the work folder's `AGENTS.md`; the reasons are in the `token-usage-review` skill's `references/model-and-effort.md`.
+- Choose the model for the job: the owner's current picks have one home, `optiguard-procesy/docs/zasady.md` „Kto buduje i kto sprawdza” (elsewhere: the project's own instructions); the reasons are in the `token-usage-review` skill's `references/model-and-effort.md`.
 - Read only what the task needs: search for the lines, read ranges, don't re-read files already in context.
 - Review the diff, not the repository. Run repository-wide audits only when asked.
 - After each batch of work, run the `token-usage-review` skill. When a cause shows up twice, propose a one-line rule.

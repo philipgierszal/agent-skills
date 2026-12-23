@@ -9,7 +9,7 @@ REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "agent-instructions" / "install.py"
 RULES = REPO / "agent-instructions" / "working-rules.md"
 MODEL_GUIDE = REPO / "skills" / "token-usage-review" / "references" / "model-and-effort.md"
-HOME_OF_PICKS = "„Models” line of the work folder's `AGENTS.md`"
+HOME_OF_PICKS = "`optiguard-procesy/docs/zasady.md` „Kto buduje i kto sprawdza”"
 # A number of steps or turns set as a worker's limit; "no step cap" and measured run lengths are not limits.
 STEP_LIMIT = re.compile(r"(?:about|~|at most|max(?:imum)?|after|cap:?)\s*<?\d+(?:\s*[-–]\s*\d+)?>?\s*(?:steps|turns)\b"
                         r"|step cap:\s*<?\d|at the (?:session's )?step cap", re.IGNORECASE)
