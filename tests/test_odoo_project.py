@@ -1,12 +1,15 @@
-"""Offline checks of odoo-project's policy, read-back comparison and health rules (no network, no stand-ins)."""
+"""Offline checks of odoo-project's policy, read-back, health rules and HTTP replies (a real server on localhost)."""
 from __future__ import annotations
 
 import datetime as dt
+import gzip
 import importlib.util
 import json
 import tempfile
+import threading
 import unittest
 from argparse import Namespace
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +47,66 @@ class PolicyTests(unittest.TestCase):
     def test_unknown_action_is_denied(self):
         with self.assertRaises(op.OdooError):
             op.guard(self.config({}), "invoice_post", "yes")
+
+
+class CompressedReplyTests(unittest.TestCase):
+    """``Odoo.raw`` against a real HTTP server: the office line is slow, so large replies must travel compressed."""
+
+    TEXT = json.dumps({"result": [{"id": n, "name": "Zażółć gęślą jaźń"} for n in range(500)]}, ensure_ascii=False)
+
+    def setUp(self):
+        packed = gzip.compress(self.TEXT.encode())
+        replies = {"/gzip": (packed, "gzip"), "/plain": (self.TEXT.encode(), None),
+                   "/truncated": (packed[:len(packed) // 2], "gzip"), "/not-gzip": (b"<html>proxy</html>", "gzip"),
+                   "/corrupt": (packed[:10] + b"\xff" * 40 + packed[50:], "gzip")}
+        self.seen = seen = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                sent = self.rfile.read(int(self.headers["Content-Length"]))
+                seen.append((dict(self.headers.items()), sent))
+                body, encoding = replies[self.path]
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                if encoding:
+                    self.send_header("Content-Encoding", encoding)
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.odoo = op.Odoo("http://127.0.0.1:%d" % server.server_port, timeout=10)
+
+    def test_gzip_reply_is_asked_for_and_unpacked(self):
+        text, _ = self.odoo.raw("/gzip", b"{}", {"Content-Type": "application/json", "X-Caller": "kept"})
+        self.assertEqual(text, self.TEXT)
+        headers, sent = self.seen[0]
+        self.assertEqual((headers["Accept-Encoding"], headers["Content-Type"], headers["X-Caller"], sent),
+                         ("gzip", "application/json", "kept", b"{}"))
+
+    def test_callers_own_accept_encoding_wins(self):
+        self.odoo.raw("/plain", b"{}", {"accept-encoding": "identity"})
+        self.assertEqual(self.seen[0][0]["Accept-Encoding"], "identity")
+
+    def test_plain_reply_is_unchanged(self):
+        text, headers = self.odoo.raw("/plain", b"{}")
+        self.assertEqual(text, self.TEXT)
+        self.assertNotIn("Content-Encoding", headers)
+
+    def test_call_reads_a_compressed_result(self):
+        self.assertEqual(len(self.odoo.call("/gzip", {})), 500)
+
+    def test_broken_gzip_is_a_clear_error(self):
+        for path in ("/truncated", "/not-gzip", "/corrupt"):
+            with self.subTest(path), self.assertRaisesRegex(op.OdooError, "broken gzip reply.*" + path):
+                self.odoo.raw(path, b"{}")
 
 
 class ReadBackTests(unittest.TestCase):

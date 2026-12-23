@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import getpass
+import gzip
 import html
 import http.cookiejar
 import json
@@ -24,6 +25,7 @@ import os
 import re
 import sys
 import urllib.request
+import zlib
 from pathlib import Path
 
 DEFAULT_CONFIG = Path('.agents') / 'odoo-project.json'
@@ -92,9 +94,17 @@ class Odoo:
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def raw(self, path, data=None, headers=None):
-        request = urllib.request.Request(self.url + path, data, headers or {})
+        # compressed: 1754 tasks are 13.5 MB plain and 2.2 MB gzipped (23.12.2026); the caller's headers win
+        request = urllib.request.Request(self.url + path, data, {'Accept-Encoding': 'gzip', **(headers or {})})
         with self.opener.open(request, timeout=self.timeout) as response:
-            return response.read().decode('utf-8', 'replace'), dict(response.headers)
+            body, reply_headers = response.read(), dict(response.headers)
+            if (response.headers.get('Content-Encoding') or '').strip().lower() == 'gzip':
+                try:
+                    body = gzip.decompress(body)
+                except (OSError, EOFError, zlib.error) as error:
+                    raise OdooError('broken gzip reply (%d bytes) from %s%s: %s'
+                                    % (len(body), self.url, path, error)) from error
+        return body.decode('utf-8', 'replace'), reply_headers
 
     def call(self, path, params):
         body = json.dumps({'jsonrpc': '2.0', 'method': 'call', 'params': params}).encode()
