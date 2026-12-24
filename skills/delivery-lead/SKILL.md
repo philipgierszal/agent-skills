@@ -141,11 +141,11 @@ Approval for one release never covers another. Silence is not approval.
 
 ## 8. Board
 
-After every status change, update the register row (status word only in the status cell, short notes elsewhere, history in commits) and refresh the board. The owner reads state there, not in prose reports. Every report from the lead ends with three lines:
+After every status change, update the register row (status word only in the status cell, short notes elsewhere, history in commits) and refresh the board. The owner reads state there, not in prose reports. Every message from the lead to the owner says:
 
-- **Done**: what, and how it was checked;
-- **Not done**: what remains and where it waits;
-- **Needs you**: the owner's decisions or keys, each already asked as a pop-up.
+- **Now**: what people can do today, and how it was checked;
+- **Next**: the next step, its date, and what it waits for;
+- **You**: the owner's decision or key, already asked as a pop-up; left out when there is nothing to do.
 
 Give a path or link for every deliverable.
 

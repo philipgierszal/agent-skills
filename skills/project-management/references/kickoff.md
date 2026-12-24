@@ -9,6 +9,6 @@
 6. **Plan** the milestones and only the first milestone's tasks, each with one owner and an acceptance criterion. Record dependencies.
 7. **Link both ways**: the asks-register row names the tracker project; the project description names the register row and the repository.
 8. **First status update** (on track, progress 0 %, what happens next).
-9. **Report** to the owner: Done (with links), Not done, Needs you. Then start the first task — no "shall I start?".
+9. **Report** to the owner: Now (with links), Next, You. Then start the first task — no "shall I start?".
 
 Repository additions for a software project: a short `docs/charter.md` that only links to the tracker project (the charter's single home is the tracker), and a line in the repository's agent instructions naming this skill and the tracker project.

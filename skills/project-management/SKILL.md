@@ -53,7 +53,7 @@ Default tolerances (the charter may override): time ±15 % of appetite per miles
 
 ## Starting a new project ("look at this project and run it")
 
-Follow [kick-off](references/kickoff.md): read the repository or brief, classify the kind, write the charter draft, ask one batch of questions, create the project from the kind's template (owner's yes), plan the first milestone, link the asks-register row and the tracker project both ways, and report with Done / Not done / Needs you.
+Follow [kick-off](references/kickoff.md): read the repository or brief, classify the kind, write the charter draft, ask one batch of questions, create the project from the kind's template (owner's yes), plan the first milestone, link the asks-register row and the tracker project both ways, and report with Now / Next / You.
 
 ## Names of folders, files and branches
 
