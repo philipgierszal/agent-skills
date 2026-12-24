@@ -50,6 +50,10 @@ class OdooError(RuntimeError):
     """An error Odoo returned, or a refusal of this tool."""
 
 
+class NotSaved(OdooError):
+    """A comment was posted, but its text is not in the message read back."""
+
+
 # --- configuration and credentials --------------------------------------------------------------------------------
 
 def load_config(path):
@@ -209,14 +213,63 @@ def write(config, odoo, action, model, values, record_id=None, approval=None):
     return record_id
 
 
-def note(config, odoo, model, record_id, text, approval=None):
-    """An internal note in the chatter (never an e-mail to followers)."""
+SIMPLE_TAG = re.compile(r'<(/?)(p|br|b|strong|i|em|u|ul|ol|li|code|pre|a)((?: href="https?://[^"<>\s]+")?)\s*(/?)>')
+BLOCK_TAG = re.compile(r'\s*(</?(?:p|br|ul|ol|li|pre)/?>)\s*')
+
+
+def simple_tags(text):
+    """The tags of simple HTML in ``text`` (no attributes but a web link's href), [] when they are not balanced."""
+    tags, opened = list(SIMPLE_TAG.finditer(text)), []
+    for tag in tags:
+        closing, name, href, _ = tag.groups()
+        if bool(href) != (name == 'a' and not closing):
+            return []
+        if closing and (not opened or opened.pop() != name):
+            return []
+        if not closing and name != 'br':
+            opened.append(name)
+    return [] if opened else tags
+
+
+def note_body(text):
+    """The HTML of a note: simple balanced HTML keeps its formatting, everything else is shown as text."""
+    parts, last, tags = [], 0, simple_tags(text)
+    clean = html.unescape if tags else str  # inside HTML „&amp;” already means „&”
+    for tag in tags:
+        closing, name, href, _ = tag.groups()
+        parts += [html.escape(clean(text[last:tag.start()])), '<%s%s%s>' % (closing, name, href)]
+        last = tag.end()
+    body = ''.join(parts) + html.escape(clean(text[last:]))
+    if not BLOCK_TAG.search(body):
+        return '<p>%s</p>' % body.replace('\n', '<br/>')
+    return '<div>%s</div>' % BLOCK_TAG.sub(r'\1', body).replace('\n', '<br/>')
+
+
+def shown(body):
+    """The words a reader sees in an HTML body, on one line."""
+    text = re.sub(r'</?(?:p|br|div|ul|ol|li|pre)\b[^>]*>', ' ', body or '')
+    return ' '.join(html.unescape(re.sub(r'<[^>]+>', '', text)).split())
+
+
+def post_note(config, odoo, model, record_id, text, approval=None):
+    """Post an internal note and read it back: (message id, the text Odoo stored, whether it is the whole text)."""
     guard(config, 'task_comment', approval, odoo)
-    body = '<p>%s</p>' % html.escape(text).replace('\n', '<br/>')
+    body = note_body(text)
+    if not shown(body):
+        raise OdooError('an empty comment is not posted')
     message = odoo.kw(model, 'message_post', [record_id], body=body, body_is_html=True,
                       message_type='comment', subtype_xmlid='mail.mt_note', context=QUIET)
-    audit(config, odoo, 'task_comment', model, [record_id], {'body': text}, approval, bool(message))
-    return message
+    message = message[0] if isinstance(message, list) and message else message
+    rows = odoo.kw('mail.message', 'read', [message], ['body']) if message else []
+    stored = shown(rows[0]['body']) if rows else ''
+    saved = stored.replace(' ', '') == shown(body).replace(' ', '')
+    audit(config, odoo, 'task_comment', model, [record_id], {'body': text, 'message': message}, approval, saved)
+    return message, stored, saved
+
+
+def note(config, odoo, model, record_id, text, approval=None):
+    """An internal note in the chatter (never an e-mail to followers); the audit log says whether it was read back."""
+    return post_note(config, odoo, model, record_id, text, approval)[0]
 
 
 # --- reads ----------------------------------------------------------------------------------------------------------
@@ -384,7 +437,11 @@ def update_task(odoo, args, config):
 
 
 def comment(odoo, args, config):
-    return {'message': note(config, odoo, 'project.task', args.task, args.body, args.owner_approved)}
+    """One line for the caller, not JSON: the message id and the text as Odoo stored it."""
+    message, stored, saved = post_note(config, odoo, 'project.task', args.task, args.body, args.owner_approved)
+    if not saved:
+        raise NotSaved('COMMENT_NOT_SAVED %s task %s, read back: %s' % (message, args.task, stored or 'nothing'))
+    return 'COMMENT_SAVED %s %s' % (message, stored)
 
 
 def log_time(odoo, args, config):
@@ -568,7 +625,8 @@ def run(argv=None):
 
 
 def main(argv=None):
-    """JSON on stdout, or {"error": ...} on stderr with exit code 2, whatever the console's encoding."""
+    """JSON on stdout (``comment``: one COMMENT_SAVED line), or {"error": ...} on stderr with exit code 2; a comment
+    that is not found after posting exits 1. Whatever the console's encoding."""
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, 'reconfigure'):
             stream.reconfigure(encoding='utf-8')
@@ -576,11 +634,14 @@ def main(argv=None):
         result = run(argv)
     except SystemExit:
         raise
+    except NotSaved as error:
+        print(error, file=sys.stderr)
+        return 1
     except Exception as error:  # every failure is machine-readable; OdooError messages are already plain
         text = str(error) if isinstance(error, OdooError) else '%s: %s' % (type(error).__name__, error)
         print(json.dumps({'error': text}, ensure_ascii=False), file=sys.stderr)
         return 2
-    print(json.dumps(result, ensure_ascii=False, indent=1, default=str))
+    print(result if isinstance(result, str) else json.dumps(result, ensure_ascii=False, indent=1, default=str))
     return 0
 
 

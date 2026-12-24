@@ -30,7 +30,8 @@ python scripts/odoo_project.py [--config C] [--env E] [--owner-approved "<owner'
   create-task --project P --name N [--assignee U ...] [--deadline D] [--milestone M] [--parent T]
               [--depends-on T ...] [--tag G ...] [--stage S] [--priority 0|1] [--description TEXT]
   update-task --task T [same fields] [--state 01_in_progress|02_changes_requested|03_approved|04_waiting_normal|1_done|1_canceled]
-  comment --task T --body TEXT             internal note (never an e-mail)
+  comment --task T --body TEXT             internal note (never an e-mail); simple HTML becomes formatting;
+                                           prints COMMENT_SAVED <id> <text read back>, exit 1 when it is not found
   log-time --task T --hours H --body TEXT [--date D] [--employee E]
   milestone [--milestone M] --project P --name N --deadline D
   status --project P --name N --status on_track|at_risk|off_track|on_hold|done --progress PCT --body TEXT

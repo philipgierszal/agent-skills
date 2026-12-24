@@ -3,14 +3,18 @@ from __future__ import annotations
 
 import datetime as dt
 import gzip
+import html
 import importlib.util
+import io
 import json
 import tempfile
 import threading
 import unittest
 from argparse import Namespace
+from contextlib import redirect_stderr, redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "skills" / "odoo-project" / "scripts" / "odoo_project.py"
@@ -219,6 +223,65 @@ class OutputAndAuditTests(unittest.TestCase):
                 op.guard(config, "time_log", "yes", odoo=Namespace(env_name="production", uid=14))
             row = json.loads(log.read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual((row["action"], row["refused"]), ("time_log", True))
+
+
+class CommentReadBackTests(unittest.TestCase):
+    """The comment command says what Odoo stored: one line and exit 0, or exit 1 when the text is not there."""
+
+    def run_comment(self, body, stored=None):
+        """main() against an in-memory chatter; ``stored`` replaces what Odoo keeps (a lost or cut comment)."""
+        chatter = {}
+
+        class Chatter:
+            env_name, uid, url, login = "test", 14, "", "agent"
+
+            def kw(self, model, method, *args, **kwargs):
+                if method == "message_post":
+                    chatter[814] = kwargs["body"] if stored is None else stored
+                    return [814]
+                return [{"id": i, "body": chatter[i]} for i in args[0] if chatter[i] is not False]
+
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "c.json"
+            config.write_text(json.dumps({"environments": {}, "audit_log": folder + "/a.jsonl"}), encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(op, "connect", lambda *_: Chatter()), redirect_stdout(out), redirect_stderr(err):
+                code = op.main(["--config", str(config), "comment", "--task", "5", "--body", body])
+            log = Path(folder) / "a.jsonl"
+            read_back = json.loads(log.read_text(encoding="utf-8"))["readback_ok"] if log.exists() else None
+        return code, out.getvalue(), err.getvalue(), chatter.get(814), read_back
+
+    def test_a_saved_comment_prints_one_line_with_the_id_and_the_text_read_back(self):
+        code, out, _err, body, ok = self.run_comment("Zażółć & <tor>\ndrugi wiersz")
+        self.assertEqual((code, out, ok), (0, "COMMENT_SAVED 814 Zażółć & <tor> drugi wiersz\n", True))
+        self.assertEqual(body, "<p>Zażółć &amp; &lt;tor&gt;<br/>drugi wiersz</p>")
+
+    def test_a_lost_or_cut_comment_exits_1(self):
+        for stored in (False, "", "<p>Zażółć</p>"):
+            with self.subTest(stored=stored):
+                code, out, err, _body, ok = self.run_comment("Zażółć gęślą jaźń", stored)
+                self.assertEqual((code, out, ok), (1, "", False))
+                self.assertIn("COMMENT_NOT_SAVED 814", err)
+
+    def test_an_empty_comment_is_refused_before_it_is_posted(self):
+        code, out, err, body, ok = self.run_comment("<p> </p>")
+        self.assertEqual((code, out, body, ok), (2, "", None, None))
+        self.assertIn("empty comment", err)
+
+    def test_simple_html_becomes_formatting(self):
+        code, out, _err, body, _ok = self.run_comment(
+            '<p>Stan: <b>gotowe</b></p>\n<ul><li>a &amp; b</li><li><a href="https://example.com/x?a=1&amp;b=2">log</a></li></ul>')
+        self.assertEqual(body, '<div><p>Stan: <b>gotowe</b></p><ul><li>a &amp; b</li><li>'
+                               '<a href="https://example.com/x?a=1&amp;b=2">log</a></li></ul></div>')
+        self.assertEqual((code, out), (0, "COMMENT_SAVED 814 Stan: gotowe a & b log\n"))
+
+    def test_other_html_stays_text(self):
+        for body in ("<script>alert(1)</script>", '<b onclick="x()">y</b>', '<a href="javascript:x()">y</a>',
+                     "use <b> for bold", "<b><i>x</b></i>"):
+            with self.subTest(body=body):
+                code, out, _err, stored, _ok = self.run_comment(body)
+                self.assertEqual((code, stored), (0, "<p>%s</p>" % html.escape(body)))
+                self.assertEqual(out, "COMMENT_SAVED 814 %s\n" % body)
 
 
 class HealthStateTests(unittest.TestCase):
