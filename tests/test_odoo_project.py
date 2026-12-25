@@ -85,7 +85,7 @@ class TestRunTree(unittest.TestCase):
     """Real process trees. This test is itself a test run, so each tree starts in a session of its own whose parent
     has ended (a double fork), without the mark."""
 
-    def tree(self, *command, **files):
+    def tree(self, *command, result="out.txt", **files):
         with tempfile.TemporaryDirectory() as folder:
             for name, text in {"job": SCRIPT_THAT_OPENS, **files}.items():
                 (Path(folder) / (name + ".py")).write_text(text, encoding="utf-8")
@@ -100,7 +100,7 @@ class TestRunTree(unittest.TestCase):
             first = subprocess.Popen([sys.executable, "-c", "import subprocess, sys, os; subprocess.run([sys.executable, '-c', sys.argv[1], "
                                       "str(os.getpid()), *sys.argv[2:]])", launcher, *command], cwd=folder, env=env)
             first.wait(30)
-            done, limit = Path(folder) / "out.txt", time.monotonic() + 60
+            done, limit = Path(folder) / result, time.monotonic() + 60
             while not done.exists() and time.monotonic() < limit:
                 time.sleep(.02)
             return done.read_text(encoding="utf-8")
@@ -116,6 +116,23 @@ class TestRunTree(unittest.TestCase):
                 said = self.tree(python, *start, a_cases=text)
                 self.assertIn("REFUSED", said, (start, child))
                 self.assertNotIn("REACHED", said, (start, child))
+
+    def test_a_detached_script_is_refused_after_its_test_has_ended(self):
+        """`( ... ) &` and `setsid -f` leave no parent to read: the test process itself must carry the mark, from its
+        import of odoo_project and not only from its first connection."""
+        late = ("import os, sys, time\n"
+                "while os.path.exists('/proc/' + sys.argv[1]): time.sleep(.01)\n"
+                "sys.stderr = open('late.tmp', 'w')\n"
+                "import atexit; atexit.register(lambda: (sys.stderr.flush(), os.rename('late.tmp', 'late.txt')))\n"
+                "import runpy\n"
+                "try: runpy.run_path('job.py')\n"
+                "except SystemExit as end: print(end, file=sys.stderr)\n")
+        for shell in ("( %s late.py $0 & )", "setsid -f %s late.py $0"):
+            case = ("import os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport odoo_project\n"
+                    "class T(unittest.TestCase):\n    def test_it(self):\n"
+                    "        subprocess.run(['/bin/sh', '-c', %r, str(os.getpid())])\n" % (str(SCRIPT.parent), shell % sys.executable))
+            said = self.tree(sys.executable, "-m", "unittest", "a_cases", result="late.txt", a_cases=case, late=late)
+            self.assertIn("REFUSED", said, shell)
 
     def test_a_job_beside_tests_is_not_refused(self):
         """A hook or a scheduled shell line that runs tests and then a real job; a job that starts tests itself."""

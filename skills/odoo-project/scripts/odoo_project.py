@@ -158,6 +158,9 @@ def in_tests():
     return found
 
 
+in_tests()  # at import: a detached child, whose parents are gone, finds the mark of its test
+
+
 class Odoo:
     def __init__(self, url, timeout=60):
         self.url, self.timeout, self.uid = url.rstrip('/'), timeout, None
