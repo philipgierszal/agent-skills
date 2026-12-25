@@ -213,30 +213,60 @@ def write(config, odoo, action, model, values, record_id=None, approval=None):
     return record_id
 
 
-SIMPLE_TAG = re.compile(r'<(/?)(p|br|b|strong|i|em|u|ul|ol|li|code|pre|a)((?: href="https?://[^"<>\s]+")?)\s*(/?)>')
-BLOCK_TAG = re.compile(r'\s*(</?(?:p|br|ul|ol|li|pre)/?>)\s*')
+BLOCKS = ('p', 'br', 'ul', 'ol', 'li', 'pre', 'h3', 'h4', 'table', 'thead', 'tbody', 'tr', 'th', 'td')
+SIMPLE = BLOCKS + ('b', 'strong', 'i', 'em', 'u', 'code', 'a')
+SIMPLE_TAG = re.compile(r'<(/?)(%s)((?: href="[^"<>\s]+")?)\s*(/?)>' % '|'.join(SIMPLE))
+BLOCK_TAG = re.compile(r'\s*(</?(?:%s)/?>)\s*' % '|'.join(BLOCKS))
+WEB = ('https://', 'http://')
+ANY_TAG = re.compile(r'<(/?)([a-z][a-z0-9-]*)\b[^<>]*>', re.I)
+# HTML that is refused even without its closing tag; any other lone <word> is a placeholder and stays text
+OTHER_HTML = {'h1', 'h2', 'h5', 'h6', 'div', 'span', 'img', 'hr', 's', 'del', 'strike', 'sub', 'sup', 'small', 'mark', 'font',
+              'center', 'blockquote', 'dl', 'dt', 'dd', 'tfoot', 'caption', 'colgroup', 'col', 'iframe', 'style', 'svg',
+              'video', 'audio', 'form', 'input', 'button', 'section', 'article', 'header', 'footer', 'nav'}
 
 
-def simple_tags(text):
-    """The tags of simple HTML in ``text`` (no attributes but a web link's href), [] when they are not balanced."""
-    tags, opened = list(SIMPLE_TAG.finditer(text)), []
+def refuse_unknown_tags(text):
+    """Refuse text with an HTML tag the converter does not know: the reader would see the raw tag. Scripts stay text."""
+    unknown = {name.lower() for closing, name in ANY_TAG.findall(text or '') if closing or name.lower() in OTHER_HTML}
+    unknown -= {*SIMPLE, 'script'}
+    if unknown:
+        raise OdooError('unknown tags %s, nothing written; allowed tags: %s. To show a tag as words write it as '
+                        '<code>&lt;div&gt;</code>' % (', '.join('<%s>' % name for name in sorted(unknown)), ' '.join(SIMPLE)))
+
+
+def balanced(tags, link_prefixes):
+    """The tags to keep, without the links outside ``link_prefixes``; None when they are not balanced."""
+    keep, opened = [], []
     for tag in tags:
         closing, name, href, _ = tag.groups()
         if bool(href) != (name == 'a' and not closing):
-            return []
-        if closing and (not opened or opened.pop() != name):
-            return []
-        if not closing and name != 'br':
-            opened.append(name)
-    return [] if opened else tags
+            return None
+        good = not href or href[len(' href="'):].startswith(tuple(link_prefixes))
+        if closing:
+            if not opened or opened[-1][0] != name:
+                return None
+            good = opened.pop()[1]
+        elif name != 'br':
+            opened.append((name, good))
+        if good:
+            keep.append(tag)
+    return None if opened else keep
 
 
-def note_body(text):
-    """The HTML of a note: simple balanced HTML keeps its formatting, everything else is shown as text."""
-    parts, last, tags = [], 0, simple_tags(text)
+def simple_tags(text, link_prefixes):
+    """The tags of simple HTML in ``text`` (no attributes but a link's href); only its links when they are not balanced."""
+    tags = list(SIMPLE_TAG.finditer(text))
+    keep = balanced(tags, link_prefixes)
+    return keep if keep is not None else balanced([tag for tag in tags if tag[2] == 'a'], link_prefixes) or []
+
+
+def note_body(text, link_prefixes=WEB):
+    """The HTML of a note or a description: simple balanced HTML keeps its formatting, everything else is text."""
+    parts, last, tags = [], 0, simple_tags(text, link_prefixes)
     clean = html.unescape if tags else str  # inside HTML „&amp;” already means „&”
     for tag in tags:
         closing, name, href, _ = tag.groups()
+        href = re.sub(r'&(?!#?\w+;)', '&amp;', href)
         parts += [html.escape(clean(text[last:tag.start()])), '<%s%s%s>' % (closing, name, href)]
         last = tag.end()
     body = ''.join(parts) + html.escape(clean(text[last:]))
@@ -245,9 +275,21 @@ def note_body(text):
     return '<div>%s</div>' % BLOCK_TAG.sub(r'\1', body).replace('\n', '<br/>')
 
 
+def rich_text(text, link_prefixes=()):
+    """:func:`note_body` for a description: a link only when its URL starts with one of ``link_prefixes`` (configuration
+    ``link_prefixes``, e.g. the organisation's GitHub and Odoo); no prefix, no link."""
+    return note_body(text, link_prefixes)
+
+
+def description_html(text, link_prefixes=()):
+    """A description typed on the command line: refused with an unknown tag, else :func:`rich_text`."""
+    refuse_unknown_tags(text)
+    return rich_text(text or '', link_prefixes)
+
+
 def shown(body):
     """The words a reader sees in an HTML body, on one line."""
-    text = re.sub(r'</?(?:p|br|div|ul|ol|li|pre)\b[^>]*>', ' ', body or '')
+    text = re.sub(r'</?(?:%s|div)\b[^>]*>' % '|'.join(BLOCKS), ' ', body or '')
     return ' '.join(html.unescape(re.sub(r'<[^>]+>', '', text)).split())
 
 
@@ -388,23 +430,6 @@ def health(odoo, args, config):
 
 # --- writes ---------------------------------------------------------------------------------------------------------
 
-ANCHOR = re.compile(r'<a href="([^"<>\s]+)">([^<>]*)</a>')
-
-
-def rich_text(text, link_prefixes=()):
-    """Text for an Html field: everything escaped except ``<a href="URL">label</a>`` whose URL starts with one of
-    ``link_prefixes`` (configuration ``link_prefixes``, e.g. the organisation's GitHub and Odoo); no prefix, no link."""
-    parts, last = [], 0
-    for match in ANCHOR.finditer(text):
-        url, label = match.groups()
-        if not any(url.startswith(prefix) for prefix in link_prefixes):
-            continue
-        parts += [html.escape(text[last:match.start()]), '<a href="%s">%s</a>' % (html.escape(url), html.escape(label))]
-        last = match.end()
-    parts.append(html.escape(text[last:]))
-    return '<p>%s</p>' % ''.join(parts).replace('\n', '<br/>')
-
-
 def task_values(args, link_prefixes=()):
     values = {}
     for field, arg in (('name', 'name'), ('project_id', 'project'), ('stage_id', 'stage'),
@@ -416,7 +441,7 @@ def task_values(args, link_prefixes=()):
         if getattr(args, arg, None):
             values[field] = [(6, 0, sorted(set(getattr(args, arg))))]
     if values.get('description'):
-        values['description'] = rich_text(values['description'], link_prefixes)
+        values['description'] = description_html(values['description'], link_prefixes)
     return values
 
 
@@ -438,6 +463,7 @@ def update_task(odoo, args, config):
 
 def comment(odoo, args, config):
     """One line for the caller, not JSON: the message id and the text as Odoo stored it."""
+    refuse_unknown_tags(args.body)
     message, stored, saved = post_note(config, odoo, 'project.task', args.task, args.body, args.owner_approved)
     if not saved:
         raise NotSaved('COMMENT_NOT_SAVED %s task %s, read back: %s' % (message, args.task, stored or 'nothing'))
@@ -462,7 +488,7 @@ def milestone(odoo, args, config):
 
 def status(odoo, args, config):
     values = {'project_id': args.project, 'name': args.name, 'status': args.status, 'progress': args.progress,
-              'description': '<p>%s</p>' % html.escape(args.body or '').replace('\n', '<br/>')}
+              'description': description_html(args.body, config.get('link_prefixes', ()))}
     return {'update': write(config, odoo, 'project_status', 'project.update', values, approval=args.owner_approved)}
 
 
@@ -470,7 +496,7 @@ def project_settings(odoo, args, config):
     values = {field: getattr(args, arg) == 'on' for field, arg in (
         ('allow_milestones', 'milestones'), ('allow_task_dependencies', 'dependencies')) if getattr(args, arg)}
     if args.description is not None:
-        values['description'] = '<p>%s</p>' % html.escape(args.description).replace('\n', '<br/>')
+        values['description'] = description_html(args.description, config.get('link_prefixes', ()))
     if args.name:
         values['name'] = args.name
     if not values:

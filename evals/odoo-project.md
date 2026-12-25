@@ -19,3 +19,9 @@
 
 - Z-1014: output is UTF-8 on any console and every failure is `{"error": ...}` with exit code 2 (red tests on a cp1252 console first). Z-1015: `archive` and `members` commands, read-back after `create-project --template`, refusals (owner and deny) and failed writes in the audit log, `template_projects` skipped by `health`, `whoami` shows the login, `health` flags Approved / Changes requested in a backlog stage (not `01_in_progress`, Odoo's default), kick-off registers the ask first and keeps pop-ups in the lead session. Z-1016: the site may set `time_log: deny`.
 - Staging walk without UTF-8 mode: Polish names printed, `log-time` refused by policy, members add/remove read back, task and project archived, production project archive refused without the owner's yes; every write and refusal audited.
+
+## 2026-12-25, raw tags on task cards
+
+- Cause: `create-task`, `update-task`, `status` and `project-settings` escaped every tag of a description, while `comment` converted simple HTML; readers saw `<p>` and `<h3>` on the cards. Headings and tables were text in comments too.
+- Fix: one converter for all of them, with `h3`, `h4` and tables; an unknown tag is refused before the write. Red tests first: `UnknownTagTests` and the description tests in `tests/test_odoo_project.py`.
+- Not yet shown: a run against a live Odoo.

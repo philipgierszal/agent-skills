@@ -7,6 +7,7 @@ import html
 import importlib.util
 import io
 import json
+import re
 import tempfile
 import threading
 import unittest
@@ -138,11 +139,86 @@ class ReadBackTests(unittest.TestCase):
         self.assertEqual(op.rich_text(text, allowed),
                          '<p>x <a href="https://github.com/acme/repo/commit/1">commit</a> · '
                          '&lt;a href=&quot;https://github.com/acme.evil.example/x&quot;&gt;bad&lt;/a&gt; · '
-                         '&lt;a href=&quot;javascript:alert(1)&quot;&gt;js&lt;/a&gt; &lt;b&gt;y&lt;/b&gt;</p>')
+                         '&lt;a href=&quot;javascript:alert(1)&quot;&gt;js&lt;/a&gt; <b>y</b></p>')
         self.assertEqual(op.rich_text('<a href="https://github.com/acme/a?b=1&c=2">l & m</a>', allowed),
                          '<p><a href="https://github.com/acme/a?b=1&amp;c=2">l &amp; m</a></p>')
         self.assertEqual(op.rich_text('<a href="https://github.com/acme/x">x</a>'), op.rich_text('<a href="https://github.com/acme/x">x</a>', ()))
         self.assertNotIn('<a ', op.rich_text('<a href="https://github.com/acme/x">x</a>'))
+
+    def test_description_formats_the_same_simple_html_as_a_comment(self):
+        text = ("<h3>Goal</h3>\n<p>One <b>card</b></p>\n<ul><li>a &amp; b</li></ul>\n"
+                "<table><thead><tr><th>k</th></tr></thead><tbody><tr><td>v</td></tr></tbody></table>\n<h4>End</h4>")
+        self.assertEqual(op.rich_text(text), "<div>%s</div>" % text.replace("\n", ""))
+        self.assertEqual(op.rich_text(text), op.note_body(text))
+
+    def test_plain_description_keeps_its_line_breaks(self):
+        self.assertEqual(op.rich_text("Zażółć & co\n- <lane>: 2 < 3\n\nend"),
+                         "<p>Zażółć &amp; co<br/>- &lt;lane&gt;: 2 &lt; 3<br/><br/>end</p>")
+
+    def test_a_description_keeps_its_link_next_to_an_unclosed_tag(self):
+        self.assertEqual(op.rich_text('raw <p> in <a href="https://example.com/x">x</a>', ("https://example.com/",)),
+                         '<p>raw &lt;p&gt; in <a href="https://example.com/x">x</a></p>')
+
+    def test_scripts_attributes_and_unsafe_links_stay_text_in_a_description(self):
+        for text in ("<script>alert(1)</script>", '<p onclick="x()">y</p>', '<td style="x">y</td>',
+                     '<a href="javascript:x()">y</a>', '<a href="https://evil.example/x"><b>y</b></a>'):
+            with self.subTest(text=text):
+                body = op.rich_text(text, ("https://example.com/",))
+                self.assertNotRegex(body, r"<(script|a|td|p )")
+                self.assertEqual(op.shown(body), re.sub("</?b>", "", text))
+
+
+class UnknownTagTests(unittest.TestCase):
+    """A tag the converter does not know is refused before any write: nobody reads raw tags on a card."""
+
+    def run_main(self, *command):
+        calls = []
+
+        class Server:
+            env_name, uid, url, login = "test", 14, "", "agent"
+
+            def kw(self, model, method, *args, **kwargs):
+                calls.append((method, args))
+                values = args[0][0] if method == "create" else args[-1] if method == "write" else {}
+                self.saved = values or getattr(self, "saved", {})
+                return [5] if method == "create" else [dict(self.saved, id=5)]
+
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "c.json"
+            config.write_text(json.dumps({"environments": {}, "audit_log": folder + "/a.jsonl"}), encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(op, "connect", lambda *_: Server()), redirect_stdout(out), redirect_stderr(err):
+                code = op.main(["--config", str(config), "--owner-approved", "yes", *command])
+        return code, err.getvalue(), calls
+
+    COMMANDS = (("create-task", "--project", "4", "--name", "n", "--description"),
+                ("update-task", "--task", "5", "--description"), ("comment", "--task", "5", "--body"),
+                ("status", "--project", "4", "--name", "n", "--status", "on_track", "--progress", "1", "--body"),
+                ("project-settings", "--project", "4", "--description"))
+
+    def test_every_text_command_refuses_and_names_the_tag(self):
+        for command in self.COMMANDS:
+            for text, tag in (("<div><p>x</p></div>", "<div>"), ("<h1>x</h1>", "<h1>"), ("a <IMG src='x'> b", "<img>"),
+                              ("<card>x</card>", "<card>")):
+                with self.subTest(command=command[0], text=text):
+                    code, err, calls = self.run_main(*command, text)
+                    self.assertEqual((code, calls), (2, []))
+                    self.assertIn(tag, err)
+                    self.assertIn("allowed tags", err)
+
+    def test_every_description_is_written_formatted(self):
+        for command in self.COMMANDS:
+            if command[0] == "comment":
+                continue
+            with self.subTest(command=command[0]):
+                code, err, calls = self.run_main(*command, "<h3>Goal</h3><p>x</p>")
+                self.assertEqual((code, err), (0, ""))
+                self.assertIn("<div><h3>Goal</h3><p>x</p></div>", str(calls))
+
+    def test_a_placeholder_and_code_are_no_unknown_tag(self):
+        for text in ("report of <lane>, 2 < 3", "<p>see <code>&lt;div&gt;</code></p>", "<script>x</script>"):
+            op.refuse_unknown_tags(text)
+
 
 
 class HealthTests(unittest.TestCase):

@@ -57,6 +57,8 @@ A sandbox environment (for example a staging copy) may set `"policy": {"project_
 
 Every write runs with Odoo context that suppresses assignment notices and auto-subscription, and comments are internal notes, so **agent writes send no e-mail**. After a write the script reads the record back and fails loudly if a field differs.
 
+Descriptions, comments and status texts take plain text (line breaks stay) or simple HTML without attributes: `p br ul ol li pre h3 h4 table thead tbody tr th td b strong i em u code` and `<a href>`. Scripts, tags with attributes, unclosed tags and links that are not allowed (`link_prefixes` for descriptions, `http(s)` for comments) are shown as text. Any other HTML tag (`div`, `span`, `h1`, …) is refused with exit code 2 before the write.
+
 ## Working rules
 
 - Read live names and IDs (`project`, `tasks`) before writing; never hard-code stage or tag IDs from documentation, which drifts from the live system.
