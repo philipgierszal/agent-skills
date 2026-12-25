@@ -160,6 +160,7 @@ class SkillPackageTests(unittest.TestCase):
         self.assertIn("before your first message", first[1])
         self.assertIn("## Messages to the owner", text)
         self.assertIn("*Last message for you: HH:MM*", text)
+        self.assertIn("between 22:00 and 07:00 only production harm", text)
         self.assertNotIn("Now / Next / You", text)
 
     def test_public_community_files_exist(self) -> None:

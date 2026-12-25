@@ -41,8 +41,9 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 The owner reads on a phone and thinks in tasks and processes, not in sessions. A new lead that opens with technical status is out of context for them.
 
 - **Only two kinds are sent at once:** a finished task (link to the task card and to the changed process page), and a question only the owner can answer (links to the card and the process, enough context, lettered options A1, A2).
-- **Always told, at once:** an outage, a wrong statement you made, a date that moved. A direct question from the owner always gets a direct answer.
-- **Everything else** waits for three summaries a day, about 8:00, 13:00 and 18:00.
+- **Always told, at once:** an outage, a wrong statement you made, a date that moved. An outage or a correction starts with the word "Urgent". A direct question from the owner always gets a direct answer.
+- **At night:** between 22:00 and 07:00 only production harm, an answer to the owner, or a decision needed before morning; the rest waits for the morning.
+- **Everything else** waits for three summaries a day, about 8:00, 13:00 and 18:00. The first and the last always name the biggest bottleneck.
 - **Shape, a few short lines:** process and plain task name with its link; what was wrong; what changed; can people use it today; what comes next and when; the owner's part, only if there is one.
 - **Left out:** workers, commit hashes, tests, queues, row ids, start-up steps. People appear as roles, never as codes. Technical detail goes on the card.
 - **Before a pop-up,** put its links in the chat: links inside a pop-up may not open.
