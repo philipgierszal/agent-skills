@@ -44,7 +44,7 @@ The owner reads on a phone and thinks in tasks and processes, not in sessions. A
 - **Always told, at once:** an outage, a wrong statement you made, a date that moved. An outage or a correction starts with the word "Urgent". A direct question from the owner always gets a direct answer.
 - **At night:** between 22:00 and 07:00 only production harm, an answer to the owner, or a decision needed before morning; the rest waits for the morning.
 - **Everything else** waits for three summaries a day, about 8:00, 13:00 and 18:00. The first and the last always name the biggest bottleneck.
-- **Shape, a few short lines:** process and plain task name with its link; what was wrong; what changed; can people use it today; what comes next and when; the owner's part, only if there is one.
+- **Shape, up to 5 short lines, about 450 characters:** process and plain task name with its link; what was wrong; what changed; can people use it today; what comes next and when; the owner's part, only if there is one.
 - **Left out:** workers, commit hashes, tests, queues, row ids, start-up steps. People appear as roles, never as codes. Technical detail goes on the card.
 - **Before a pop-up,** put its links in the chat: links inside a pop-up may not open.
 - **A background event with nothing for the owner:** answer only `*Last message for you: HH:MM*`, the time of the last real message.
