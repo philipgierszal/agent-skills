@@ -55,6 +55,8 @@ Output is UTF-8 JSON on stdout on any console; every failure (refusal, Odoo erro
 
 A sandbox environment (for example a staging copy) may set `"policy": {"project_create": "auto"}` in its environment block. Delete stays denied everywhere.
 
+A test run (unittest, pytest, a `*_cases.py`, `*_test.py` or `test_*.py` program, and the scripts it starts) is refused every address except this machine, so a test without a fake connection cannot write to a real Odoo.
+
 Every write runs with Odoo context that suppresses assignment notices and auto-subscription, and comments are internal notes, so **agent writes send no e-mail**. After a write the script reads the record back and fails loudly if a field differs.
 
 Descriptions, comments and status texts take plain text (line breaks stay) or simple HTML without attributes: `p br ul ol li pre h3 h4 table thead tbody tr th td b strong i em u code` and `<a href>`. Scripts, tags with attributes, unclosed tags and links that are not allowed (`link_prefixes` for descriptions, `http(s)` for comments) are shown as text. Any other HTML tag (`div`, `span`, `h1`, …) is refused with exit code 2 before the write.

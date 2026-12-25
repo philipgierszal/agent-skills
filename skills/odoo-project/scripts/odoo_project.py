@@ -24,6 +24,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 import urllib.request
 import zlib
 from pathlib import Path
@@ -92,12 +93,80 @@ def credential(spec):
 
 # --- JSON-RPC session --------------------------------------------------------------------------------------------
 
+MARK = 'NO_ODOO_IN_TESTS'  # set in a test process, for a child whose parent has ended
+LOCAL = ('localhost', '127.0.0.1', '::1')
+TEST_NAME = re.compile(r'(^|[./\\])(unittest|pytest|py\.test)([./\\]__main__(\.py)?|\.exe)?$'
+                       r'|_(cases|test|sprawdzenia)(\.py)?$|(^|[./\\])test_\w+(\.py)?$')
+RUNS_TESTS = re.compile(r'\b(unittest|pytest)\b')
+PYTHON = re.compile(r'(^|[/\\])(python|pypy|pytest|py\.test)[\d.]*t?(\.exe)?$')
+WRAPPERS = ('coverage', 'pdb', 'cProfile', 'profile', 'trace')
+
+
+def _is_test(name):
+    return bool(TEST_NAME.search(name))
+
+
+def started_as_tests(argv):
+    """True for `python [options] -m unittest ...`, `pytest ...`, a test file as the program, a runner given with -c,
+    and those under coverage or pdb. Option values (`-X dev`, `-W ignore`) are not the program."""
+    words = list(argv[1:])
+    while words:
+        word = words.pop(0)
+        if not word.startswith('-'):
+            return _is_test(word) or word.rsplit('/', 1)[-1] in WRAPPERS and any(map(_is_test, words))
+        if word == '-':
+            return False
+        if word == '--check-hash-based-pycs':
+            del words[:1]
+        for i, letter in enumerate('' if word.startswith('--') else word[1:], 2):
+            if letter in 'cmWX':
+                value = word[i:] or (words.pop(0) if words else '')
+                if letter == 'c':
+                    return bool(RUNS_TESTS.search(value))
+                if letter == 'm':
+                    return _is_test(value) or value in WRAPPERS and any(map(_is_test, words))
+                break
+    return False
+
+
+def parents():
+    """The command lines of the processes above this one, nearest first; [] where /proc does not exist."""
+    pid, found = os.getppid(), []
+    while pid > 1:
+        try:
+            with open('/proc/%d/cmdline' % pid, 'rb') as handle:
+                found.append(os.fsdecode(handle.read()).split('\0')[:-1])
+            with open('/proc/%d/stat' % pid, 'rb') as handle:
+                pid = int(handle.read().rpartition(b')')[2].split()[1])
+        except (OSError, ValueError, IndexError):
+            break
+    return found
+
+
+def in_tests():
+    """True while a test runs: by the start of this process or of one above it (only Python processes are judged, so
+    a shell, hook or job that runs tests beside other work is not one), by a runner's frame on the stack, or by the
+    mark that a test process leaves for its children (a child whose parent has ended)."""
+    found = bool(os.environ.get(MARK)) or started_as_tests(sys.orig_argv)
+    frame = None if found else sys._getframe(1)
+    while frame and not found:
+        found = frame.f_globals.get('__name__', '').split('.')[0] in ('unittest', '_pytest')
+        frame = frame.f_back
+    found = found or any(PYTHON.search(argv[0]) and started_as_tests(argv) for argv in parents() if argv)
+    if found:
+        os.environ[MARK] = '1'
+    return found
+
+
 class Odoo:
     def __init__(self, url, timeout=60):
         self.url, self.timeout, self.uid = url.rstrip('/'), timeout, None
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
     def raw(self, path, data=None, headers=None):
+        # a test that forgot its fake connection must not change a real Odoo: a test run reaches only this machine
+        if urllib.parse.urlsplit(self.url).hostname not in LOCAL and in_tests():
+            raise OdooError('refused: a test run tried to open %s; use a fake connection' % self.url)
         # compressed: 1754 tasks are 13.5 MB plain and 2.2 MB gzipped (23.12.2026); the caller's headers win
         request = urllib.request.Request(self.url + path, data, {'Accept-Encoding': 'gzip', **(headers or {})})
         with self.opener.open(request, timeout=self.timeout) as response:

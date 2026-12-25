@@ -7,9 +7,14 @@ import html
 import importlib.util
 import io
 import json
+import os
 import re
+import subprocess
+import sys
 import tempfile
 import threading
+import time
+import types
 import unittest
 from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
@@ -52,6 +57,93 @@ class PolicyTests(unittest.TestCase):
     def test_unknown_action_is_denied(self):
         with self.assertRaises(op.OdooError):
             op.guard(self.config({}), "invoice_post", "yes")
+
+
+# a script that opens Odoo; its opener is a fake that only says it was reached, so nothing leaves the process
+SCRIPT_THAT_OPENS = """
+import sys, types
+sys.path.insert(0, %r)
+import odoo_project as op
+odoo = op.Odoo("https://example.odoo.com")
+odoo.opener = types.SimpleNamespace(open=lambda *a, **k: sys.exit("REACHED"))
+try:
+    odoo.kw("project.task", "write", [1], {"name": "x"})
+except op.OdooError as error:
+    sys.exit("REFUSED" if "test run" in str(error) else str(error))
+""" % str(SCRIPT.parent)
+CASE = """
+import os, subprocess, sys, unittest
+class T(unittest.TestCase):
+    def test_it(self):
+        env = {k: v for k, v in os.environ.items() if k != "%s"}
+        print(subprocess.run(%%s, env=env, capture_output=True, text=True).stderr)
+"""
+
+
+@unittest.skipUnless(Path("/proc/self/stat").exists(), "the parents are read from /proc")
+class TestRunTree(unittest.TestCase):
+    """Real process trees. This test is itself a test run, so each tree starts in a session of its own whose parent
+    has ended (a double fork), without the mark."""
+
+    def tree(self, *command, **files):
+        with tempfile.TemporaryDirectory() as folder:
+            for name, text in {"job": SCRIPT_THAT_OPENS, **files}.items():
+                (Path(folder) / (name + ".py")).write_text(text, encoding="utf-8")
+            launcher = ("import os, subprocess, sys, time\n"
+                        "if os.fork(): os._exit(0)\n"
+                        "os.setsid()\n"
+                        "while os.getppid() == int(sys.argv[1]): time.sleep(.01)\n"
+                        "out = open('out.tmp', 'w')\n"
+                        "subprocess.run(sys.argv[2:], stdout=out, stderr=out)\n"
+                        "os.rename('out.tmp', 'out.txt')\n")
+            env = {k: v for k, v in os.environ.items() if k != op.MARK}
+            first = subprocess.Popen([sys.executable, "-c", "import subprocess, sys, os; subprocess.run([sys.executable, '-c', sys.argv[1], "
+                                      "str(os.getpid()), *sys.argv[2:]])", launcher, *command], cwd=folder, env=env)
+            first.wait(30)
+            done, limit = Path(folder) / "out.txt", time.monotonic() + 60
+            while not done.exists() and time.monotonic() < limit:
+                time.sleep(.02)
+            return done.read_text(encoding="utf-8")
+
+    def test_a_script_started_by_a_test_is_refused_without_the_mark(self):
+        case = CASE % op.MARK
+        python = sys.executable
+        for child in ([python, "job.py"], ["/bin/sh", "-c", "%s job.py; true" % python]):
+            for start in (["-m", "unittest", "a_cases"], ["-X", "dev", "-m", "unittest", "a_cases"],
+                          ["-W", "ignore", "-m", "unittest", "a_cases"], ["-c", "import unittest; unittest.main('a_cases')"],
+                          ["a_cases.py"]):
+                text = case % repr(child) + ("unittest.main()\n" if start == ["a_cases.py"] else "")
+                said = self.tree(python, *start, a_cases=text)
+                self.assertIn("REFUSED", said, (start, child))
+                self.assertNotIn("REACHED", said, (start, child))
+
+    def test_a_job_beside_tests_is_not_refused(self):
+        """A hook or a scheduled shell line that runs tests and then a real job; a job that starts tests itself."""
+        python, passing = sys.executable, "import unittest\nclass T(unittest.TestCase):\n    def test_it(self): pass\n"
+        self.assertIn("REACHED", self.tree(python, "job.py"))
+        self.assertIn("REACHED", self.tree("/bin/sh", "-c", "%s -m unittest a_cases; %s job.py" % (python, python), a_cases=passing))
+        hook = "import subprocess, sys\nfor c in (['-m', 'unittest', 'a_cases'], ['job.py', 'a_cases.py']):\n    subprocess.run([sys.executable, *c])\n"
+        self.assertIn("REACHED", self.tree(python, "hook.py", hook=hook, a_cases=passing))
+
+
+class TestRunRefusal(unittest.TestCase):
+    def test_a_test_run_never_reaches_a_real_odoo(self):
+        for url in ("https://example.odoo.com", "https://odoo.example.org"):
+            odoo, opened = op.Odoo(url), []
+            odoo.opener = types.SimpleNamespace(open=lambda *a, **k: opened.append(a) or self.fail("opened"))
+            with self.assertRaisesRegex(op.OdooError, "test run"):
+                odoo.kw("project.task", "write", [1], {"name": "x"})
+            self.assertEqual(opened, [])
+
+    def test_the_command_lines_of_a_test_run(self):
+        for line in ("python3 -m unittest x", "python3 -m pytest", "python3 /v/bin/pytest -q", "python3 scripts/a_cases.py",
+                     "python3 -X dev -m unittest", "python3 -W ignore -m unittest x", "python3 -Xdev -Wignore -B -m unittest", "python3 -Bm unittest",
+                     "python3 -munittest", "python3 --check-hash-based-pycs never -m pytest", "python3 -c import\tunittest;unittest.main('x')",
+                     "python3 -m coverage run -m unittest", "python3 -m tests.test_x", "python3 a_sprawdzenia.py", "python3 tests/test_x.py"):
+            self.assertTrue(op.started_as_tests(line.split(" ")), line)
+        for line in ("python3 scripts/job.py --apply", "python3 -c 1", "python3", "python3 -", "python3 -m http.server", "python3 job.py a_cases.py",
+                     "python3 -X dev job.py", "python3 -W ignore job.py -m unittest", "python3 job.py unittest", "python3 -m coverage run job.py"):
+            self.assertFalse(op.started_as_tests(line.split(" ")), line)
 
 
 class CompressedReplyTests(unittest.TestCase):
