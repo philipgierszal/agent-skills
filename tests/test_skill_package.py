@@ -151,6 +151,17 @@ class SkillPackageTests(unittest.TestCase):
         self.assertIn("orders the queue itself", text)
         self.assertTrue((ROOT / "evals" / "delivery-lead.md").is_file())
 
+    def test_lead_reads_the_message_standard_before_its_first_message(self) -> None:
+        text = (ROOT / "skills" / "lead" / "SKILL.md").read_text(encoding="utf-8")
+        steps = re.search(r"^## Taking over.*?(?=^## )", text, flags=re.MULTILINE | re.DOTALL)
+        first = re.search(r"^1\. (.+)$", steps[0], flags=re.MULTILINE)
+
+        self.assertIn("(#messages-to-the-owner)", first[1])
+        self.assertIn("before your first message", first[1])
+        self.assertIn("## Messages to the owner", text)
+        self.assertIn("*Last message for you: HH:MM*", text)
+        self.assertNotIn("Now / Next / You", text)
+
     def test_public_community_files_exist(self) -> None:
         for relative in (
             "AGENTS.md",

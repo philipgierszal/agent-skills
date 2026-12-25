@@ -28,12 +28,27 @@ No personal data and no secrets go in it; people appear as their IDs. Workers re
 
 ## Taking over (`/lead`)
 
-1. **Name the session** `Lead YYYY-MM-DD HH:MM` (local time), using the host's rename tool, and **turn Remote Control on** for it (host tool, e.g. `set_remote_control self true`) so the owner sees the lead on the phone; a lead the owner cannot see does not lead (owner 2026-12-06: „I don't see the new lead?”).
-2. **Read** the lead file, the asks register's open rows, and the previous lead's last notes. Read the flow board and the partner-agent digest (Optiguard: „Codex — ostatnie 24 h”) too, and every „when X, then Y” condition still open in earlier hand-overs, not only the last hand-over (Z-1526 audit: a 26 h gap in reading Codex's comments and a lost condition made the lead tell the owner false status).
-3. **Record yourself** as the current lead in the lead file. Close the previous lead's line in the hand-over log, then commit and push at once.
-4. **Tell every running worker** in the file (and any other live session that reports to a lead): "The lead is now <title> (<id>); report here." Use the host's message tool.
-5. **Archive the old lead sessions** once their open work is in the file, if the owner allowed it. Never archive a worker that is still running.
-6. **Write to the owner** Now / Next / You (rule 5): you are the lead, what is in progress. At once only what cannot wait, the rest in summaries at 8:00, 13:00, 18:00.
+1. **Read [Messages to the owner](#messages-to-the-owner)** and the project's page behind it, before your first message. It holds from that message on, also after a restart.
+2. **Name the session** `Lead YYYY-MM-DD HH:MM` (local time), using the host's rename tool, and **turn Remote Control on** for it (host tool, e.g. `set_remote_control self true`) so the owner sees the lead on the phone; a lead the owner cannot see does not lead (owner 2026-12-06: „I don't see the new lead?”).
+3. **Read** the lead file, the asks register's open rows, and the previous lead's last notes. Read the flow board and the partner-agent digest (Optiguard: „Codex — ostatnie 24 h”) too, and every „when X, then Y” condition still open in earlier hand-overs, not only the last hand-over (Z-1526 audit: a 26 h gap in reading Codex's comments and a lost condition made the lead tell the owner false status).
+4. **Record yourself** as the current lead in the lead file. Close the previous lead's line in the hand-over log, then commit and push at once.
+5. **Tell every running worker** in the file (and any other live session that reports to a lead): "The lead is now <title> (<id>); report here." Use the host's message tool.
+6. **Archive the old lead sessions** once their open work is in the file, if the owner allowed it. Never archive a worker that is still running.
+7. **Write to the owner** by that standard: an outage, an open question or a moved date, if there is one. How the take-over went is not a message.
+
+## Messages to the owner
+
+The owner reads on a phone and thinks in tasks and processes, not in sessions. A new lead that opens with technical status is out of context for them.
+
+- **Only two kinds are sent at once:** a finished task (link to the task card and to the changed process page), and a question only the owner can answer (links to the card and the process, enough context, lettered options A1, A2).
+- **Always told, at once:** an outage, a wrong statement you made, a date that moved. A direct question from the owner always gets a direct answer.
+- **Everything else** waits for three summaries a day, about 8:00, 13:00 and 18:00.
+- **Shape, a few short lines:** process and plain task name with its link; what was wrong; what changed; can people use it today; what comes next and when; the owner's part, only if there is one.
+- **Left out:** workers, commit hashes, tests, queues, row ids, start-up steps. People appear as roles, never as codes. Technical detail goes on the card.
+- **Before a pop-up,** put its links in the chat: links inside a pop-up may not open.
+- **A background event with nothing for the owner:** answer only `*Last message for you: HH:MM*`, the time of the last real message.
+
+Example (Optiguard): the full standard is `optiguard-procesy/docs/processes/prowadzenie-projektow/README.md`, „Jak prowadząca pisze do właściciela”. `scripts/gotowe_zadanie.py` builds the finished-task message, `scripts/podsumowanie_wlasciciela.py` drafts and checks a summary and keeps the letters of open questions, `scripts/pytanie_wlasciciela.py` checks a question. The hook `lead_messages_guard.py` puts the standard in the lead's context and hands a message that breaks it back once.
 
 ## Plan and check, never build
 
@@ -89,6 +104,7 @@ When a builder or other subagent stops partway (step or turn limit, partial resu
 | Two sessions both route work | Only the session named in the lead file leads; others forward to it |
 | The lead fixes or reviews code itself, or calls work done from its own read | Brief a builder; a fresh verifier's verdict closes the task-ledger row |
 | The progress ledger is rewritten each cycle | Append one line per cycle: what moved, what stands still |
+| The first message lists start-up steps, workers and tests | Read „Messages to the owner” first; with nothing for the owner, only the time line |
 | Workers remember an old lead id | Workers read the lead file before messaging |
 | A side session opens a pop-up | It sends the question to the lead |
 | Session start refused, lead asks the owner for a message | Queue row R-… + `run_scheduled_task` on a runner task, same turn |
