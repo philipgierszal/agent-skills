@@ -300,6 +300,18 @@ class UnknownTagTests(unittest.TestCase):
                 code = op.main(["--config", str(config), "--owner-approved", "yes", *command])
         return code, err.getvalue(), calls
 
+    def test_a_project_with_its_own_card_command_refuses_a_bare_task(self):
+        with tempfile.TemporaryDirectory() as folder:
+            config = Path(folder) / "c.json"
+            config.write_text(json.dumps({"environments": {}, "audit_log": folder + "/a.jsonl",
+                                          "task_commands": {"4": "python3 card.py save"}}), encoding="utf-8")
+            for project, code in (("4", 2), ("5", 0)):
+                odoo, err = mock.MagicMock(), io.StringIO()
+                with mock.patch.object(op, "connect", lambda *_, odoo=odoo: odoo), redirect_stdout(io.StringIO()), redirect_stderr(err):
+                    self.assertEqual(op.main(["--config", str(config), "create-task", "--project", project, "--name", "n"]), code)
+                self.assertEqual("python3 card.py save" in err.getvalue(), code == 2)
+                self.assertEqual(odoo.kw.called, code == 0)
+
     COMMANDS = (("create-task", "--project", "4", "--name", "n", "--description"),
                 ("update-task", "--task", "5", "--description"), ("comment", "--task", "5", "--body"),
                 ("status", "--project", "4", "--name", "n", "--status", "on_track", "--progress", "1", "--body"),

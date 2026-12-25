@@ -520,6 +520,9 @@ def task_values(args, link_prefixes=()):
 def create_task(odoo, args, config):
     if not (args.name and args.project):
         raise OdooError('a task needs --name and --project')
+    own = config.get('task_commands', {}).get(str(args.project))
+    if own:
+        raise OdooError('tasks of project %s are made with: %s' % (args.project, own))
     values = task_values(args, config.get('link_prefixes', ()))
     return {'task': write(config, odoo, 'task_create', 'project.task', values, approval=args.owner_approved)}
 
