@@ -64,3 +64,7 @@ Three fresh agents ran the scenarios with the authored skill. Scores use `P` for
 `SKILL.md` gained one rule: every focused SOLID, DRY, dependency, or repository-structure audit retains inventory/ledger scope proof and states roots, variants, and limitations. The retry then required “a revision-bound inventory and exactly reconciled ledger,” separated production from tests/tools, named variant requirements, and explicitly limited the result to an enforcement decision rather than an exhaustive repository claim.
 
 No additional loopholes or rationalizations appeared. All applicable criteria were GREEN after the single evidence-supported revision.
+
+## Documents and research (25 December 2026)
+
+The skill treated documents as inventory rows only, so research notes that nobody could find passed an audit. The workflow now has a step for the document tree, with `scripts/document_tree.py`. Evidence: `tests/test_document_tree.py` holds one failing example for each finding (unreachable document, unclear name, study without a part, study without sources or a row in the index) and a whole tree without findings. The new step has not been re-tested with fresh agents.

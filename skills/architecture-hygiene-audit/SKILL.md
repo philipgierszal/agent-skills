@@ -1,6 +1,6 @@
 ---
 name: architecture-hygiene-audit
-description: Use when asked to audit an entire repository for dead code, orphaned files, unused methods or exports, dependency cycles, architecture-rule violations, repository structure problems, or SOLID, separation-of-concerns, DRY, KISS, and YAGNI concerns.
+description: Use when asked to audit an entire repository for dead code, orphaned files, unused methods or exports, dependency cycles, architecture-rule violations, repository structure problems, scattered or unreferenced documents and research, or SOLID, separation-of-concerns, DRY, KISS, and YAGNI concerns.
 license: MIT
 metadata:
   author: philipgierszal
@@ -9,7 +9,7 @@ metadata:
 
 # Architecture Hygiene Audit
 
-Audit the whole repository without changing its source. Every conclusion must name its scope, evidence, counter-evidence, and uncertainty.
+Audit the whole repository, its code as well as its documents and research, without changing its source. The documents pass when they form one tree: one root index, every file reachable from it, names that say the content, and every study with its question, reasoning, decision and sources. Every conclusion must name its scope, evidence, counter-evidence, and uncertainty.
 
 Every invocation—including a focused SOLID, DRY, dependency-rule, or repository-structure audit—must retain the inventory/ledger scope proof and state the relevant roots, variants, and limitations. Do not answer only the design question and imply the repository was exhaustively audited.
 
@@ -67,7 +67,19 @@ Read [references/architecture-policy.md](references/architecture-policy.md). Eva
 
 Use SOLID, separation of concerns, DRY, KISS, and YAGNI to explain file-level `design-smell` evidence. Do not score classes against slogans, force abstraction to remove syntactic duplication, or introduce speculative seams.
 
-### 6. Produce and validate the audit
+### 6. Audit the documents and research as one tree
+
+Find the root index and the folder that holds the studies, then run:
+
+```bash
+python "<SKILL_ROOT>/scripts/document_tree.py" --repo "<repo>" --root "<root index>" --research "<research folder>"
+```
+
+Omit `--research` when the repository keeps no studies. The script reports documents that no chain of links reaches, names that do not say the content, studies without a question, reasons, a decision or sources, and studies missing from the research index. It reads names, headings and links as text, so confirm each finding by opening the file; put it in the ledger as `orphan-path` or, for a name or an incomplete study, `design-smell`.
+
+Then read what a script cannot judge: research kept outside the research folder (comparisons, option papers, source lists), two pages that answer the same question, an index whose one-line answer differs from the study, and a decision without its author or date. Propose the target tree and each move with the links it would break; do not move files in audit mode.
+
+### 7. Produce and validate the audit
 
 Read [references/report-contract.md](references/report-contract.md). Preserve `inventory.json`, `ledger.json`, raw analyzer output, and a human-readable report. Validate the ledger:
 
@@ -88,7 +100,8 @@ Before reporting completion, confirm:
 - production and full-repository roots and analyzed variants are named;
 - failed tools, unsupported syntax, dynamic channels, external consumers, and missing variants remain visible with affected scopes and variants;
 - high-certainty findings name analyzed scopes/variants, contain substantive counter-evidence checks, and overlap no unresolved dynamic channel;
-- every architecture violation cites a policy rule and applicable observed relation IDs whose scopes and variants cover the finding; and
+- every architecture violation cites a policy rule and applicable observed relation IDs whose scopes and variants cover the finding;
+- every document is reachable from the root index, or listed as a finding with its proposed parent; and
 - the target source tree was not changed.
 
 Use calibrated language: **“No known findings within the documented roots, variants, tools, and dynamic-behavior model.”** Never claim universal absence of dead code.
@@ -103,6 +116,7 @@ Use calibrated language: **“No known findings within the documented roots, var
 | “Every file was reviewed” without reconciliation. | Generate the inventory and pass the ledger validator. |
 | “DRY means every duplicate must be abstracted.” | Ask whether it is duplicated knowledge and changes for the same reason. |
 | “This is only an architecture question, so inventory can wait.” | Keep the inventory/ledger proof, roots, variants, and limitations even in a focused report. |
+| “The study exists, so it is documented.” | Check that a reader can find it from the root index and see there why the choice was made. |
 | “Deadline means sample the hot spots.” | Batch the full scope or report the audit incomplete. |
 
 Remediation is a separate, explicitly authorized change. Remove one dependency-closed candidate at a time and re-run builds, tests, type checks, linters, packaging, startup, policy checks, and affected variants.

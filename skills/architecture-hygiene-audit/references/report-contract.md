@@ -84,7 +84,7 @@ Copy `revision` and `inventory_digest` from `inventory.json`; validation rejects
 4. analyzer commands, versions, failures, blind spots, and raw evidence links;
 5. module dependency/cycle summary and explicit policy evaluation;
 6. findings grouped by class, each with subject/location, evidence, counter-evidence, rationale, affected scopes/variants, and safe action;
-7. orphan and unknown/exempt path tables;
+7. orphan and unknown/exempt path tables, and the document tree: root index, unreachable documents, unclear names, incomplete or unlisted studies;
 8. unresolved dynamic channels, external-consumer gaps, and unsupported syntax/tools;
 9. proposed deterministic CI rules versus advisory design reviews; and
 10. limitations and the exact calibrated conclusion.
