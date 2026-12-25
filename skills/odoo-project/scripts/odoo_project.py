@@ -517,11 +517,37 @@ def task_values(args, link_prefixes=()):
     return values
 
 
+def moment(text):
+    """A past date and hour with its time zone (none given: this machine's)."""
+    try:
+        at = dt.datetime.fromisoformat(text).astimezone()
+    except ValueError:
+        at = None
+    if at is None or len(text) < 16 or at > dt.datetime.now().astimezone():
+        raise argparse.ArgumentTypeError('%r is not a past date and hour, e.g. 2026-12-01T09:30' % text)
+    return at.isoformat(timespec='seconds')
+
+
+def request_time(odoo, args, config, record_id):
+    """When the work was asked for, as an internal note on the new task and one audit row; a task made after its work began
+    says so, because the time from request to result is not comparable for it. Nothing given: nothing guessed."""
+    asked, started = args.asked_at, args.work_started
+    if not (asked or started):
+        return {}
+    times = {'asked_at': asked, 'work_started_at': started, 'made_after_start': bool(started)}
+    lines = ['Asked at: %s' % asked] if asked else []
+    lines += ['Work began before this task was made: %s' % started] if started else []
+    _message, _stored, saved = post_note(config, odoo, 'project.task', record_id, '\n'.join(lines), args.owner_approved)
+    audit(config, odoo, 'task_request_time', 'project.task', [record_id], times, args.owner_approved, saved)
+    return {**times, 'request_note_saved': saved}
+
+
 def create_task(odoo, args, config):
     if not (args.name and args.project):
         raise OdooError('a task needs --name and --project')
     values = task_values(args, config.get('link_prefixes', ()))
-    return {'task': write(config, odoo, 'task_create', 'project.task', values, approval=args.owner_approved)}
+    task_id = write(config, odoo, 'task_create', 'project.task', values, approval=args.owner_approved)
+    return {'task': task_id, **request_time(odoo, args, config, task_id)}
 
 
 def update_task(odoo, args, config):
@@ -655,7 +681,10 @@ def parser():
     one = sub.add_parser('task')
     one.add_argument('--task', type=int, required=True)
     one.add_argument('--messages', type=int, default=10)
-    add_task_args(sub.add_parser('create-task'))
+    made = sub.add_parser('create-task')
+    add_task_args(made)
+    made.add_argument('--asked-at', type=moment, help="when the request came, e.g. the time of the person's message")
+    made.add_argument('--work-started', type=moment, help='only when the work began before this task was made')
     change = sub.add_parser('update-task')
     change.add_argument('--task', type=int, required=True)
     change.add_argument('--state', choices=['01_in_progress', '02_changes_requested', '03_approved', '1_done',

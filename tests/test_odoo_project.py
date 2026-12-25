@@ -410,6 +410,53 @@ class OutputAndAuditTests(unittest.TestCase):
         self.assertEqual((row["action"], row["refused"]), ("time_log", True))
 
 
+class RequestTimeTests(unittest.TestCase):
+    """create-task keeps when the work was asked for, and says when the task was made after its work began."""
+
+    def create(self, *argv):
+        notes = {}
+
+        class Tasks:
+            env_name, uid, url, login = "test", 14, "", "agent"
+
+            def kw(self, model, method, *args, **kwargs):
+                if method == "message_post":
+                    notes[814] = kwargs["body"]
+                    return [814]
+                if model == "mail.message":
+                    return [{"id": 814, "body": notes[814]}]
+                return [5] if method == "create" else [{"id": 5, "name": "n", "project_id": [4, "P"]}]
+
+        with tempfile.TemporaryDirectory() as folder:
+            config, log = Path(folder) / "c.json", Path(folder) / "a.jsonl"
+            config.write_text(json.dumps({"environments": {}, "audit_log": str(log)}), encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(op, "connect", lambda *_: Tasks()), redirect_stdout(out), redirect_stderr(err):
+                code = op.main(["--config", str(config), "create-task", "--project", "4", "--name", "n", *argv])
+            rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+        return code, json.loads(out.getvalue()), notes.get(814), rows
+
+    def test_the_time_of_the_request_is_noted_and_audited(self):
+        code, out, note, rows = self.create("--asked-at", "2026-12-01T09:30+01:00")
+        asked = op.moment("2026-12-01T09:30+01:00")
+        self.assertEqual((code, out["task"], out["asked_at"], out["made_after_start"], note), (0, 5, asked, False, "<p>Asked at: %s</p>" % asked))
+        self.assertEqual((rows[-1]["action"], rows[-1]["ids"], rows[-1]["values"]["asked_at"]), ("task_request_time", [5], asked))
+
+    def test_a_task_made_after_its_work_began_is_marked(self):
+        _code, out, note, rows = self.create("--asked-at", "2026-12-01T09:30", "--work-started", "2026-12-01T09:50")
+        self.assertTrue(out["made_after_start"] and rows[-1]["values"]["made_after_start"])
+        self.assertIn("Work began before this task was made", note)
+
+    def test_without_a_time_nothing_is_guessed(self):
+        code, out, note, _rows = self.create()
+        self.assertEqual((code, out, note), (0, {"task": 5}, None))
+
+    def test_a_day_without_an_hour_and_a_future_time_are_refused(self):
+        for wrong in ("2026-12-01", "2999-01-01T10:00", "today"):
+            with self.subTest(wrong), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+                self.create("--asked-at", wrong)
+
+
 class CommentReadBackTests(unittest.TestCase):
     """The comment command says what Odoo stored: one line and exit 0, or exit 1 when the text is not there."""
 

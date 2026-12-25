@@ -25,3 +25,9 @@
 - Cause: `create-task`, `update-task`, `status` and `project-settings` escaped every tag of a description, while `comment` converted simple HTML; readers saw `<p>` and `<h3>` on the cards. Headings and tables were text in comments too.
 - Fix: one converter for all of them, with `h3`, `h4` and tables; an unknown tag is refused before the write. Red tests first: `UnknownTagTests` and the description tests in `tests/test_odoo_project.py`.
 - Not yet shown: a run against a live Odoo.
+
+## 2026-12-25, time of the request on a new task
+
+- Need: the time from a request to its result cannot be measured when only the task's creation time is known.
+- `create-task --asked-at` and `--work-started` write one internal note and one audit row; without them nothing is guessed. Tests: `RequestTimeTests`.
+- Not yet shown: a run against a live Odoo.

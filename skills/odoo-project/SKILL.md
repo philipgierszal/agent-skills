@@ -29,6 +29,7 @@ python scripts/odoo_project.py [--config C] [--env E] [--owner-approved "<owner'
   health --project P                       framework checks and the rule-based suggested status
   create-task --project P --name N [--assignee U ...] [--deadline D] [--milestone M] [--parent T]
               [--depends-on T ...] [--tag G ...] [--stage S] [--priority 0|1] [--description TEXT]
+              [--asked-at TIME] [--work-started TIME]
   update-task --task T [same fields] [--state 01_in_progress|02_changes_requested|03_approved|04_waiting_normal|1_done|1_canceled]
   comment --task T --body TEXT             internal note (never an e-mail); simple HTML becomes formatting;
                                            prints COMMENT_SAVED <id> <text read back>, exit 1 when it is not found
@@ -64,6 +65,7 @@ Descriptions, comments and status texts take plain text (line breaks stay) or si
 ## Working rules
 
 - Read live names and IDs (`project`, `tasks`) before writing; never hard-code stage or tag IDs from documentation, which drifts from the live system.
+- Give `create-task` the time of the person's message as `--asked-at`, and `--work-started` when work began before the task existed; both go into an internal note and the audit log (`asked_at`, `work_started_at`, `made_after_start`), so the time from request to result can be measured without guessing.
 - Put the acceptance criterion in the task description and the evidence in a comment before setting `1_done`.
 - A dependency is `--depends-on`, not a sentence: Odoo then shows the task as waiting until its predecessors are done.
 - Use `health` at session start and before each weekly `status`; take its suggested status unless you have a stated reason to report worse.
