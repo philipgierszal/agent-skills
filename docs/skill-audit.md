@@ -102,8 +102,8 @@ All 60 skills of [cursor/plugins, pstack](https://github.com/cursor/plugins/tree
 
 | Decision | Count | Meaning |
 | --- | ---: | --- |
-| Trial | 2 | `blast-radius` and `interrogate`, linked in the catalog as `review-first` |
+| Tested, not adopted | 2 | `blast-radius` and `interrogate`, linked in the catalog as `review-first` |
 | One idea | 5 | `correct`, `no-prose`, `benchmark-checklist`, `principle-attack-the-premise`, `principle-explain-the-number`; none applied |
 | Reject | 53 | Repeats an existing skill or rule, or depends on Cursor |
 
-**No skill was adopted.** The planned trial compares each candidate with the same review request without a skill on ten returned changes. One change was run, once per arm: `blast-radius` found both known defects, `interrogate` and the plain request found neither. That is too little to decide, false alarms were not graded, and grading was not blind.
+**No skill was adopted.** The trial covers five of the ten planned returned changes, once per arm; `interrogate` ran on the first only and found neither known defect. `blast-radius` found a known defect in five changes and the plain request in three, but each found 12 true defects in all, with no false alarms in blind grading, and `blast-radius` used 1.2 times the tokens. That is no clear gain. Results: optiguard-procesy, `docs/research/ai-agents/which-cursor-skills-help-our-agents-2026-12/trial.md`.

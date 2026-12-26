@@ -149,8 +149,8 @@ All 60 skills were reviewed on 2026-12-26, about fifteen long ones only in part;
 
 | Skill | Selection | Reason / caveat |
 | --- | --- | --- |
-| [blast-radius](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/blast-radius/SKILL.md) | review-first | Looks for breakage outside the diff and proves the one fact a change depends on. Piloted on one change only; not adopted. Steps for arena and unslop need companion skills. |
-| [interrogate](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/interrogate/SKILL.md) | review-first | Adversarial review that keeps only findings proven by a run. Needs the arena skill and Cursor subagents; piloted on one change only with one adversary; not adopted. |
+| [blast-radius](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/blast-radius/SKILL.md) | review-first | Looks for breakage outside the diff and proves the one fact a change depends on. Tested on five returned changes: as many true faults as the same request without it, for a fifth more tokens; not adopted. Steps for arena and unslop need companion skills. |
+| [interrogate](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/interrogate/SKILL.md) | review-first | Adversarial review that keeps only findings proven by a run. Needs the arena skill and Cursor subagents; tested on one change with one adversary, found neither known fault; not adopted. |
 
 ## Ownership and licenses
 

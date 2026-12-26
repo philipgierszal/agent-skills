@@ -1183,7 +1183,7 @@
       "upstream_body_sha256": "4248d03e22365207d2e5f90c9542720f80a88a6b42fd542ef88dde3cf9f9223f",
       "license_note": "MIT",
       "selection": "review-first",
-      "reason": "Looks for breakage outside the diff and proves the one fact a change depends on. Piloted on one change only; not adopted. Steps for arena and unslop need companion skills.",
+      "reason": "Looks for breakage outside the diff and proves the one fact a change depends on. Tested on five returned changes: as many true faults as the same request without it, for a fifth more tokens; not adopted. Steps for arena and unslop need companion skills.",
       "reviewed_on": "2026-12-26",
       "evidence": "upstream-reference-only; upstream-body-reviewed",
       "runtime_status": "not-end-to-end-verified"
@@ -1198,7 +1198,7 @@
       "upstream_body_sha256": "3f3c2e9b8cf6b180dba9f32a4aff85e5691b09805232468e37a0ba45437a9984",
       "license_note": "MIT",
       "selection": "review-first",
-      "reason": "Adversarial review that keeps only findings proven by a run. Needs the arena skill and Cursor subagents; piloted on one change only with one adversary; not adopted.",
+      "reason": "Adversarial review that keeps only findings proven by a run. Needs the arena skill and Cursor subagents; tested on one change with one adversary, found neither known fault; not adopted.",
       "reviewed_on": "2026-12-26",
       "evidence": "upstream-reference-only; upstream-body-reviewed",
       "runtime_status": "not-end-to-end-verified"
