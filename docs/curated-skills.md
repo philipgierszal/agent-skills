@@ -145,7 +145,7 @@ Avoid standalone Superpowers copies alongside its plugin in the same client. Mat
 
 ### cursor/plugins (pstack)
 
-All 60 skills were read on 2026-12-26; these two are kept as references. Neither is adopted: see the [audit](skill-audit.md#pstack-review--2026-12-26).
+All 60 skills were reviewed on 2026-12-26, about fifteen long ones only in part; these two are kept as references. Neither is adopted: see the [audit](skill-audit.md#pstack-review--2026-12-26).
 
 | Skill | Selection | Reason / caveat |
 | --- | --- | --- |
