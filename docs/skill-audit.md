@@ -95,3 +95,15 @@ LikeC4's pinned executable was not found on PATH, and its download-enabled entry
 Keep the small starter set, add specialists by task, and choose one process framework per phase. Preserve local private procedures separately. For original public skills, extract a portable capability from repeated work, retain provenance for adaptations, and add failing examples before claiming a repair.
 
 The next improvement is reliable selection and evidence, not installing another large overlapping bundle. Follow the [maintenance guide](maintaining-the-collection.md) to grow the collection without accumulating untracked copies.
+
+## pstack review — 2026-12-26
+
+All 60 skills of [cursor/plugins, pstack](https://github.com/cursor/plugins/tree/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack) (MIT, © 2026 Lauren Tan) were compared with this collection, Superpowers, the Matt Pocock skills and our working rules. About fifteen long ones were read only in part. Nothing was installed and no upstream script was run.
+
+| Decision | Count | Meaning |
+| --- | ---: | --- |
+| Trial | 2 | `blast-radius` and `interrogate`, linked in the catalog as `review-first` |
+| One idea | 5 | `correct`, `no-prose`, `benchmark-checklist`, `principle-attack-the-premise`, `principle-explain-the-number`; none applied |
+| Reject | 53 | Repeats an existing skill or rule, or depends on Cursor |
+
+**No skill was adopted.** The planned trial compares each candidate with the same review request without a skill on ten returned changes. One change was run, once per arm: `blast-radius` found both known defects, `interrogate` and the plain request found neither. That is too little to decide, false alarms were not graded, and grading was not blind.

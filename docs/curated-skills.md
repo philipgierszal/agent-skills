@@ -143,6 +143,15 @@ Avoid standalone Superpowers copies alongside its plugin in the same client. Mat
 | [okhp3-stakeholder-and-role-mapping](https://github.com/OKHP3/mermaid-diagram-bpmn/blob/f8200e8d685fda7c86e492082076a1526713af1e/skills/okhp3-stakeholder-and-role-mapping/SKILL.md) | specialist | A distinct process-documentation stage requiring its upstream artifacts. Verify the relevant validators and rendering for the chosen workflow. |
 | [okhp3-visual-process-modeling](https://github.com/OKHP3/mermaid-diagram-bpmn/blob/f8200e8d685fda7c86e492082076a1526713af1e/skills/okhp3-visual-process-modeling/SKILL.md) | review-first | The installed body differs from this revision. Rendering and syntax checks need the compatible BPMN/Mermaid toolchain. |
 
+### cursor/plugins (pstack)
+
+All 60 skills were read on 2026-12-26; these two are kept as references. Neither is adopted: see the [audit](skill-audit.md#pstack-review--2026-12-26).
+
+| Skill | Selection | Reason / caveat |
+| --- | --- | --- |
+| [blast-radius](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/blast-radius/SKILL.md) | review-first | Looks for breakage outside the diff and proves the one fact a change depends on. Piloted on one change only; not adopted. Steps for arena and unslop need companion skills. |
+| [interrogate](https://github.com/cursor/plugins/blob/3f7f415a493a0d5d42c8a178469f0146e8e7f6a1/pstack/skills/interrogate/SKILL.md) | review-first | Adversarial review that keeps only findings proven by a run. Needs the arena skill and Cursor subagents; piloted on one change only with one adversary; not adopted. |
+
 ## Ownership and licenses
 
 Linked material remains with its authors. This repository's MIT license does not relicense upstream content. `license_note` records the observed declaration or repository metadata; unresolved declarations remain `not established`. Read the pinned package license before copying or redistributing it.
