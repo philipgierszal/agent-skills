@@ -1,0 +1,55 @@
+{
+  "channels": {
+    "chat": "Chat",
+    "ticket": "Ticket",
+    "interview": "Interview",
+    "owner": "Owner",
+    "audit": "Audit",
+    "system": "System alarm"
+  },
+  "kinds": {
+    "feature": {
+      "name": "New function",
+      "extra": {"options": "at least two ways compared, and why this one"}
+    },
+    "error": {
+      "name": "Error",
+      "extra": {"damaged_records": "records already wrong and who repairs them, or none"}
+    },
+    "process": {
+      "name": "Change in how people work",
+      "extra": {"decided_by": "the role that decided it, with a link", "old_step": "the step today", "new_step": "the step after"}
+    },
+    "data": {
+      "name": "Data correction",
+      "extra": {"record_count": "how many records", "old_values": "where the old values are kept"}
+    },
+    "quality": {
+      "name": "Speed, safety or reliability",
+      "extra": {"measure": "the number today and the number wanted"}
+    }
+  },
+  "linked": ["decided_by"],
+  "no_card": {
+    "question": "answer it, with the proof",
+    "agent-order": "register it; it changes how agents work, not the business",
+    "outage": "restore the work first, then open an error for the cause"
+  },
+  "touches": {
+    "screens": "Screens",
+    "data": "Data",
+    "connections": "Connections",
+    "roles": "People"
+  },
+  "risk": ["low", "medium", "high"],
+  "top": {
+    "limits": {"title": 90, "who": 90, "today": 210, "record": 60, "shows": 170, "change": 180, "proof": 180},
+    "forbidden": {
+      "a clock time": "\\b\\d{1,2}:\\d{2}\\b",
+      "a file": "\\b[\\w-]+\\.(?:py|json|md|sh|js|xml|log|csv|html)\\b",
+      "a work session's name": "\\b[a-z0-9]+(?:-[a-z0-9]+)+-20\\d\\d-\\d\\d-\\d\\d\\b",
+      "a machine word": "\\b(?:LANE|GREEN|VERDICT|MERGED|BLOCKED|WAIT|PROGRESS)\\b",
+      "an internal number": "(?<![\\w-])[A-Za-z]{1,3}-\\d+\\b(?!-)"
+    }
+  }
+}
