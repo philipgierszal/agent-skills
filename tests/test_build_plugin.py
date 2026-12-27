@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -31,9 +32,14 @@ DENIED = {"tool_name": "Bash", "tool_input": {"command": "rm -rf /tmp/x"}}
 ALLOWED = {"tool_name": "Bash", "tool_input": {"command": "ls"}}
 
 
+def clean_env() -> dict[str, str]:
+    """Without GIT_DIR and its kin: inside a Git hook they would point every git call at the real repository."""
+    return {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+
+
 def git(repo: Path, *args: str) -> str:
     done = subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com", *args],
-                          check=True, capture_output=True, text=True)
+                          check=True, capture_output=True, text=True, env=clean_env())
     return done.stdout.strip()
 
 
@@ -59,11 +65,15 @@ class BuildPluginTests(unittest.TestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
 
-    def build(self, *more: str) -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), "--tools", str(self.tools), "--commit", "main", "--lister", "scripts/lister.py",
-             "--agents", "agents", "--skills", str(self.skills / "skills"), "--tools-skills", "own-skills",
-             "--name", "demo", "--out", str(self.out), *more], capture_output=True, text=True, check=False)
+    def build(self, *more: str, env: dict | None = None, **named: str) -> subprocess.CompletedProcess:
+        options = {"--tools": str(self.tools), "--commit": "main", "--lister": "scripts/lister.py", "--agents": "agents",
+                   "--skills": str(self.skills / "skills"), "--tools-skills": "own-skills", "--name": "demo", "--out": str(self.out)}
+        options.update({"--" + key.replace("_", "-"): value for key, value in named.items()})
+        return subprocess.run([sys.executable, str(SCRIPT), *(part for pair in options.items() for part in pair), *more],
+                              capture_output=True, text=True, check=False, env=env or clean_env())
+
+    def leftovers(self) -> list[str]:
+        return sorted(p.name for p in self.out.parent.iterdir() if p.name.startswith("built") and p.name != "built")
 
     def built(self) -> Path:
         done = self.build()
@@ -147,6 +157,47 @@ class BuildPluginTests(unittest.TestCase):
         self.hook(plugin, ALLOWED)
         self.write(plugin / "hooks/__pycache__/words.cpython-312.pyc", "bytecode")
         self.assertEqual(self.build("--check").returncode, 0)
+
+    def test_check_leaves_a_build_in_progress_alone(self) -> None:
+        self.built()
+        half = self.out.with_name("built.next")
+        self.write(half / "half-built.txt", "another run is writing here\n")
+        self.assertEqual(self.build("--check").returncode, 0)
+        self.assertTrue((half / "half-built.txt").is_file())
+
+    def test_git_variables_of_a_hook_do_not_send_the_build_to_another_repository(self) -> None:
+        done = self.build(env={**clean_env(), "GIT_DIR": str(self.skills / ".git"), "GIT_WORK_TREE": str(self.skills)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((self.out / "demo/hooks/rm_guard.py").is_file())
+
+    def test_a_named_folder_that_the_commit_lacks_fails_the_build(self) -> None:
+        for option in ("agents", "tools_skills"):
+            done = self.build(**{option: "moved-away"})
+            self.assertEqual(done.returncode, 1, option)
+            self.assertIn("moved-away", done.stderr)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_a_listed_file_that_was_never_committed_fails_with_its_name_and_no_leftover(self) -> None:
+        self.write(self.tools / "scripts/lister.py", LISTER.replace('"words.py": ROOT / "scripts" / "words.py"',
+                                                                    '"words.py": ROOT / "scripts" / "words.py", "gone.py": ROOT / "gone.py"'))
+        git(self.tools, "commit", "-q", "-am", "lists a file nobody committed")
+        done = self.build()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("not built", done.stderr)
+        self.assertIn("gone.py", done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(self.leftovers(), [])
+
+    def test_fetch_builds_what_the_server_has_now(self) -> None:
+        clone = self.tools.with_name("clone")
+        subprocess.run(["git", "clone", "-q", str(self.tools), str(clone)], check=True, env=clean_env())
+        self.write(self.tools / "scripts/words.py", 'REFUSED = "rm -r"\n')
+        git(self.tools, "commit", "-q", "-am", "the word changed")
+        self.assertEqual(self.build(tools=str(clone), commit="origin/main").returncode, 0)
+        self.assertEqual((self.out / "demo/hooks/words.py").read_text(encoding="utf-8"), 'REFUSED = "rm -rf"\n')
+        self.assertEqual(self.build("--fetch", "--check", tools=str(clone), commit="origin/main").returncode, 1)
+        self.assertEqual(self.build("--fetch", tools=str(clone), commit="origin/main").returncode, 0)
+        self.assertEqual((self.out / "demo/hooks/words.py").read_text(encoding="utf-8"), 'REFUSED = "rm -r"\n')
 
 
 if __name__ == "__main__":

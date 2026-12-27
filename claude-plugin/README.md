@@ -41,14 +41,15 @@ Skills and subagents of a plugin carry its name: `optiguard:lead`, `optiguard:se
 ## Build and check
 
 ```bash
-python claude-plugin/build_plugin.py            # tools: ~/work/optiguard-procesy at origin/main; skills: this checkout at HEAD
-python claude-plugin/build_plugin.py --check    # exit 1 and the differing files: a hand edit, a stray .bak, a newer commit
+python claude-plugin/build_plugin.py --fetch           # tools: ~/work/optiguard-procesy at origin/main; skills: this checkout at HEAD
+python claude-plugin/build_plugin.py --fetch --check   # exit 1 and the differing files: a hand edit, a stray .bak, a newer commit
 claude plugin validate claude-plugin/built/optiguard
 ```
 
-`--help` lists the options for another tools checkout, commit, plugin name or output folder. The new folder is built
-beside the old one and takes its place in two renames. A hook that starts between them fails, and a guard that fails
-refuses the call.
+`--fetch` asks the tools repository's server first; without it `origin/main` is what the checkout last fetched, and the
+build prints that commit's date. `--help` lists the options for another tools checkout, commit, plugin name or output
+folder. Each run builds in a folder of its own beside the target, so a check never disturbs a build. A finished build
+takes the target's place in two renames; a hook that starts between them fails, and a guard that fails refuses the call.
 
 ## Start a worker with it
 
@@ -78,20 +79,27 @@ the account while the copied hooks are still wired. The marketplace file passes 
 ```bash
 python claude-plugin/compare_starts.py --settings ~/.optiguard/vm-lane-settings.json \
   --plugin claude-plugin/built/optiguard --samples samples.json --first lane_wait_guard.py \
-  --without-tool WebFetch --config-dir ~/.claude-acct2 --out /tmp/two-starts
+  --without-tool WebFetch --config-dir ~/.claude-acct2 --cwd ~/work/agent-skills --out /tmp/two-starts
 ```
 
-Each worker runs as a real headless `claude -p` in an empty home folder of its own and is told to make the calls that
-the hooks' own samples say must be refused. The result is read from the event streams, not from the workers' words.
-`--first` names a hook whose refused call is harmless; a worker that is not refused it makes no further call. A sample
-should trip one guard: when two refuse one call, Claude Code shows whichever answered first.
+Each worker runs as a real headless `claude -p` with an empty home folder of its own. It is told to make the calls that
+the hooks' own samples say must be refused, then the control calls that the samples say must run. The result is read
+from the event streams, not from the workers' words.
 
-Measured on 2026-12-27 with Claude Code 2.1.358 (tools commit `938d3c1`, 110 hook files, 6 subagents, 15 skills):
+- **`--first`** names a hook whose refused call is harmless. A worker that is not refused it makes no further call.
+- **Control calls really run**, in `--cwd` and without a permission prompt: read the samples before passing them. They
+  show that the hooks answer and do not simply fail on every call.
+- **Pass:** both workers made every call and were refused every call to refuse; each control call got the same answer
+  both ways and one or more ran; the same guard refused both stops.
+- **Two guards on one call:** Claude Code shows whichever answered first, so the guard's name is shown, not compared.
+
+Measured on 2026-12-27 with Claude Code 2.1.358 (tools commit `11221fb`, 110 hook files, 6 subagents, 15 skills):
 
 | | Old way | With the plugin |
 | --- | --- | --- |
-| The 11 sample calls, one or more per guard | all refused | all refused, each by the same guard |
-| Stop without an end line | refused | refused |
+| The 11 calls to refuse, one or more for each of 10 guards | all refused | all refused, each by the same guard |
+| The 7 control calls | 6 ran, 1 refused by a second guard | the same |
+| Stop without an end line | refused by the end-state guard | the same |
 | Context card at the start | added | added |
 | First request with a one-line order, tokens | 32,863 | 35,412 |
 | The same with the 11 copied skills switched off | | 33,802 |

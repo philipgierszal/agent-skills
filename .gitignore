@@ -1,6 +1,4 @@
 .worktrees/
 __pycache__/
 *.pyc
-claude-plugin/built/
-claude-plugin/built.next/
-claude-plugin/built.old/
+claude-plugin/built*/
