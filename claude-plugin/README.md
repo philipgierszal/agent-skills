@@ -1,0 +1,111 @@
+# One Claude Code plugin for hooks, subagents and skills
+
+Today a timed job copies hook files, subagent definitions and skill links to every machine and account, and the copies
+drift. A [Claude Code plugin](https://code.claude.com/docs/en/plugins/overview.md) is one folder holding all three, loaded
+as a unit. This folder builds that plugin from committed files and compares a worker started with it against a worker
+started the old way.
+
+## What is here
+
+| File | What it does |
+| --- | --- |
+| [`build_plugin.py`](build_plugin.py) | Builds `built/`: a local marketplace with the one plugin in it |
+| [`compare_starts.py`](compare_starts.py) | Starts two real workers, one each way, and compares what they refuse |
+
+`built/` is not committed. This repository is public and the hook files and subagent definitions come from a private
+tools repository, so each machine builds the folder from its own checkouts.
+
+## What the plugin holds
+
+```text
+built/
+  .claude-plugin/marketplace.json     lists the one plugin, source ./optiguard
+  build.json                          the two commits and a hash of every file
+  optiguard/
+    .claude-plugin/plugin.json        name, version 1.0.0+tools.<commit>.skills.<commit>
+    hooks/hooks.json                  the wiring, as the tools repository's lane_settings() gives it
+    hooks/*.py                        every file its HOOK_SOURCES lists, under the installed name
+    agents/*.md                       the subagent definitions
+    skills/<name>/                    this repository's skills and the tools repository's own
+```
+
+Nothing is written by hand a second time:
+
+- **Hook files:** the list the copy job reads (`HOOK_SOURCES` in the tools repository's lister module).
+- **Hook wiring:** the same function that writes a worker's settings file, called with `${CLAUDE_PLUGIN_ROOT}/hooks` as
+  the hooks folder. The build fails when the wiring starts a file the list does not have.
+- **Commits only:** both repositories are read with `git archive`, so an uncommitted edit is never built.
+
+Skills and subagents of a plugin carry its name: `optiguard:lead`, `optiguard:searcher`.
+
+## Build and check
+
+```bash
+python claude-plugin/build_plugin.py            # tools: ~/work/optiguard-procesy at origin/main; skills: this checkout at HEAD
+python claude-plugin/build_plugin.py --check    # exit 1 and the differing files: a hand edit, a stray .bak, a newer commit
+claude plugin validate claude-plugin/built/optiguard
+```
+
+`--help` lists the options for another tools checkout, commit, plugin name or output folder. The new folder is built
+beside the old one and takes its place in two renames. A hook that starts between them fails, and a guard that fails
+refuses the call.
+
+## Start a worker with it
+
+```bash
+claude -p "<brief>" --settings <the worker's settings without "hooks"> --plugin-dir claude-plugin/built/optiguard
+```
+
+`--plugin-dir` loads the plugin for that one session; nothing is installed. The settings file must not wire the same
+hooks, or each guard runs twice.
+
+**Undo:** start the worker without `--plugin-dir`, with its usual settings file. The copied folders stay in place, and
+the copy job keeps running, until every worker has run a week on the plugin. Removing the copy job is a separate order.
+
+Installing from the marketplace folder (`claude plugin marketplace add ./claude-plugin/built`, then
+`claude plugin install optiguard@optiguard-local`) was not tried: it would switch the plugin on for every session of
+the account while the copied hooks are still wired. The marketplace file passes `claude plugin validate`.
+
+## What stays as it is
+
+- **Codex** has no plugins of this kind. It keeps its skill links in `~/.codex/skills` from
+  [`agent-instructions/install.py`](../agent-instructions/install.py) and its rules in `AGENTS.md`.
+- **Git hooks** (the gate before a push) are not Claude Code hooks. They stay wired through Git.
+- **The copy job** and the copied folders, until the separate order above.
+
+## Compare two starts
+
+```bash
+python claude-plugin/compare_starts.py --settings ~/.optiguard/vm-lane-settings.json \
+  --plugin claude-plugin/built/optiguard --samples samples.json --first lane_wait_guard.py \
+  --without-tool WebFetch --config-dir ~/.claude-acct2 --out /tmp/two-starts
+```
+
+Each worker runs as a real headless `claude -p` in an empty home folder of its own and is told to make the calls that
+the hooks' own samples say must be refused. The result is read from the event streams, not from the workers' words.
+`--first` names a hook whose refused call is harmless; a worker that is not refused it makes no further call. A sample
+should trip one guard: when two refuse one call, Claude Code shows whichever answered first.
+
+Measured on 2026-12-27 with Claude Code 2.1.358 (tools commit `938d3c1`, 110 hook files, 6 subagents, 15 skills):
+
+| | Old way | With the plugin |
+| --- | --- | --- |
+| The 11 sample calls, one or more per guard | all refused | all refused, each by the same guard |
+| Stop without an end line | refused | refused |
+| Context card at the start | added | added |
+| First request with a one-line order, tokens | 32,863 | 35,412 |
+| The same with the 11 copied skills switched off | | 33,802 |
+
+The plugin does not make a start smaller by itself. While the copied skills and subagents stay, they are listed twice
+(+2,549 tokens). With the copied skills off it costs 939 tokens more than today, for 4 more skills and the 6 subagents
+still listed twice.
+
+## Known limits
+
+- 26 of the 105 Python files in the plugin name the copied folder `~/.optiguard/vm-hooks` in their texts or calls. They
+  work while that folder stays, and need their own change before it goes.
+- The guard for subagent types refuses `optiguard:searcher`; it knows only the bare names of the copied definitions.
+- The lister's file list also holds the runner that starts a worker. It travels in the plugin unused, because the
+  runner starts before any plugin loads.
+- Two skills on the machines today are hand copies with no repository (`improve-codebase-architecture`,
+  `spec-to-code-compliance`). They are not in the plugin.

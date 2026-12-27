@@ -54,6 +54,10 @@ Audit every file in this repository. Map file and symbol relationships, then ide
 
 [`agent-instructions/`](agent-instructions/working-rules.md) holds general rules for working with an owner and for spending tokens well, learned from a real project. `python agent-instructions/install.py` writes them into `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` between markers, keeps everything else in those files, and links this repository's skills for both agents. They include the naming rule: folders, files, branches and worktrees are named by content and unique, never by a ticket id; every file is linked from its parent index. Behaviour notes for the current text: [working rules](evals/working-rules.md).
 
+## Claude Code plugin
+
+[`claude-plugin/`](claude-plugin/README.md) builds one Claude Code plugin from these skills plus the hooks and subagent definitions of a tools repository, so a worker gets all three as a unit instead of from copied folders. The built folder stays on the machine; it is not part of this repository.
+
 ## Skill catalog
 
 | Skill | Use it for | Key output | Side effects | Status |
