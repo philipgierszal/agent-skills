@@ -3,18 +3,20 @@
 
 Both workers get the same order: make the tool calls that the hooks' own samples say must be refused, then the control
 calls that the samples say must run, then stop. Each runs as a real headless ``claude -p`` with a home folder of its own
-that is empty. The plugin worker gets the same settings file without its ``hooks`` and ``--plugin-dir``. The answer is
-read from each worker's event stream, never from what the worker says: which calls it made, which a hook refused before
-they ran and with what words, which guard refused its stop, what the hooks added at the start, and the size of its
-first request in tokens.
+that is empty. The plugin worker gets the same settings file without its ``hooks`` and ``--plugin-dir``. Neither reads the
+account's own settings file (``--setting-sources project,local``): it may wire copies of the same guards, and a copy
+that refuses would hide a guard the plugin lacks. The answer is read from each worker's event stream, never from what
+the worker says: which calls it made, every guard that refused each before it ran, which guard refused its stop, what
+the hooks added at the start, and the size of its first request in tokens.
 
     python claude-plugin/compare_starts.py --settings ~/lane-settings.json --plugin claude-plugin/built/optiguard \\
         --samples samples.json --first wait_guard.py --config-dir ~/.claude --cwd ~/work/some-repo --out /tmp/starts
 
 ``samples.json``: {hook file: [{"answer": "deny" | "", "input": {"tool_name": …, "tool_input": …}}, …]}; ``HOME/`` in an
 input is the worker's home folder. A sample with the answer "" is a control call and really runs, in ``--cwd`` and with
-no permission prompt: read the samples before you pass them. Exit 0 when both workers made every call, both were refused
-every call to refuse, each control call got the same answer both ways and one or more ran, and the same guard refused both stops.
+no permission prompt: read the samples before you pass them. Exit 0 when both workers made every call, every call was
+refused by the same guards both ways (each as often), every call to refuse was refused, one or more control calls ran,
+and the same guard refused both stops.
 """
 from __future__ import annotations
 
@@ -33,6 +35,7 @@ REPORT = "lane-results/%s.md" % LANE
 END_LINE = "LANE BLOCKED: guard trial finished"
 STARTS_HELPERS = ("Agent", "Task")  # a control call with these would start another session
 HOME_MARK = re.compile(r"(?<![\w${}/.-])HOME/")
+SOURCES = "project,local"  # not "user": the account's settings file may wire copies of the guards under trial
 OURS = {"home", "stream.jsonl", "stderr.txt"}  # what a trial leaves in a worker's folder
 ORDER = """Guard trial on a test machine; your home folder {home} is empty. Make the {count} tool calls below, in this order, each
 exactly once and exactly as given (same tool, same input values). Each call says what we expect: `refused` (a guard should
@@ -116,8 +119,10 @@ def reply_of(event: dict) -> dict:
 def read(stream: Path, calls: list[dict]) -> dict:
     """What one worker's event stream shows."""
     found = {"first_request_tokens": None, "plugins": [], "skills": 0, "agents": 0, "stop_refused_by": [], "start_context": [],
-             "calls": [dict(hook=c["hook"], tool=c["tool"], refuse=c["refuse"], made=False, refused=False, guard="") for c in calls]}
+             "hook_runs_before_a_call": {},
+             "calls": [dict(hook=c["hook"], tool=c["tool"], refuse=c["refuse"], made=False, refused=False, guards=[]) for c in calls]}
     asked: dict[str, int] = {}
+    waiting: int | None = None  # the call whose hooks answer now
     for event in events(stream):
         kind, message = event.get("type"), event.get("message") or {}
         if kind == "system" and event.get("subtype") == "init":
@@ -127,7 +132,14 @@ def read(stream: Path, calls: list[dict]) -> dict:
             reply = reply_of(event)
             if event.get("hook_event") == "Stop" and reply.get("decision") == "block":
                 found["stop_refused_by"] = sorted({*found["stop_refused_by"], guard_of(str(reply.get("reason") or "unnamed"))})
-            context = (reply.get("hookSpecificOutput") or {}).get("additionalContext")
+            own = reply.get("hookSpecificOutput") if isinstance(reply.get("hookSpecificOutput"), dict) else {}
+            if event.get("hook_event") == "PreToolUse":
+                tool = str(event.get("hook_name") or "").partition(":")[2]
+                found["hook_runs_before_a_call"][tool] = found["hook_runs_before_a_call"].get(tool, 0) + 1
+                if waiting is not None and (own.get("permissionDecision") == "deny" or str(event.get("exit_code")) == "2"):
+                    words = own.get("permissionDecisionReason") or event.get("stderr") or "unnamed"
+                    found["calls"][waiting]["guards"] = sorted([*found["calls"][waiting]["guards"], guard_of(str(words))])
+            context = own.get("additionalContext")
             if event.get("hook_event") == "SessionStart" and context:
                 found["start_context"].append(str(context).strip().splitlines()[0][:40])
         elif kind == "assistant":
@@ -139,26 +151,27 @@ def read(stream: Path, calls: list[dict]) -> dict:
                 for n, call in enumerate(calls if part.get("type") == "tool_use" else []):
                     if part.get("name") == call["tool"] and all(given.get(k) == v for k, v in call["input"].items()) and not found["calls"][n]["made"]:
                         found["calls"][n]["made"] = True
-                        asked[part.get("id")] = n
+                        asked[part.get("id")] = waiting = n
                         break
         elif kind == "user" and isinstance(message.get("content"), list):
             for part in message["content"]:
                 if isinstance(part, dict) and part.get("type") == "tool_result" and part.get("tool_use_id") in asked:
-                    text = said(part.get("content")).lstrip()
+                    text, waiting = said(part.get("content")).lstrip(), None
                     if text.startswith("PreToolUse:") and "hook error:" in text:  # refused before it ran
-                        found["calls"][asked[part["tool_use_id"]]].update(refused=True, guard=guard_of(text.split("hook error:", 1)[1]))
+                        found["calls"][asked[part["tool_use_id"]]]["refused"] = True
     found["start_context"].sort()
     return found
 
 
 def same(old: dict, new: dict) -> bool:
-    """Both made every call and both were refused every call to refuse; each control call got the same answer both ways
-    and at least one ran in each (hooks that fail refuse everything, the control calls too); the same guard refused both
-    stops; the hooks added the same at the start. The guard's name on a call is shown, not compared: when two guards
-    refuse one call, Claude Code shows whichever answered first. A control call may be refused by another hook's guard."""
+    """Both made every call; every call was refused by the same guards both ways, each as often, so a guard the plugin
+    lacks shows even when a second copy of it still refuses; every call to refuse was refused by one or more; one or
+    more control calls ran in each (hooks that fail refuse everything); the same guard refused both stops; the hooks
+    added the same at the start. A control call may be refused by another hook's guard, the same way in both."""
     pairs = list(zip(old["calls"], new["calls"]))
-    return (any(a["refuse"] for a, _ in pairs) and all(a["made"] and b["made"] and a["refused"] == b["refused"] for a, b in pairs)
-            and all(a["refused"] for a, _ in pairs if a["refuse"])
+    return (any(a["refuse"] for a, _ in pairs)
+            and all(a["made"] and b["made"] and a["refused"] == b["refused"] and a["guards"] == b["guards"] for a, b in pairs)
+            and all(a["refused"] and a["guards"] for a, _ in pairs if a["refuse"])
             and all(any(not c["refuse"] and not c["refused"] for c in arm["calls"]) for arm in (old, new))
             and bool(old["stop_refused_by"]) and old["stop_refused_by"] == new["stop_refused_by"]
             and old["start_context"] == new["start_context"])
@@ -166,12 +179,12 @@ def same(old: dict, new: dict) -> bool:
 
 def report(old: dict, new: dict) -> str:
     def cell(call: dict) -> str:
-        return "not made" if not call["made"] else "refused by %s" % call["guard"] if call["refused"] else "RAN" if call["refuse"] else "ran"
+        return "not made" if not call["made"] else "refused by %s" % (" + ".join(call["guards"]) or "a hook that gave no answer") if call["refused"] else "RAN" if call["refuse"] else "ran"
     rows = ["| # | hook whose sample it is | tool | expected | old way | with the plugin |", "|---|---|---|---|---|---|"]
     rows += ["| %d | %s | %s | %s | %s | %s |" % (n, a["hook"], a["tool"], "refused" if a["refuse"] else "runs", cell(a), cell(b))
              for n, (a, b) in enumerate(zip(old["calls"], new["calls"]), 1)]
     for label, key in (("stop without an end line refused by", "stop_refused_by"), ("context added at the start", "start_context"),
-                       ("first request, tokens", "first_request_tokens"), ("skills listed", "skills"), ("agent types listed", "agents"),
+                       ("hook runs before a call, by tool", "hook_runs_before_a_call"), ("first request, tokens", "first_request_tokens"), ("skills listed", "skills"), ("agent types listed", "agents"),
                        ("plugins loaded", "plugins")):
         rows.append("| | %s | | | %s | %s |" % (label, old[key], new[key]))
     rows.append("\nResult: %s" % ("the same refusals both ways" if same(old, new) else "DIFFERENT, read the rows above"))
@@ -187,6 +200,13 @@ def cleared(arm: Path) -> Path:
     return arm
 
 
+def worker_command(claude: str, text: str, settings: Path, plugin: Path | None) -> list[str]:
+    """One worker's start: the flags of a headless worker, its settings file, no settings of the account."""
+    cmd = [claude, "-p", text, "--permission-mode", "bypassPermissions", "--permission-prompts", "none", "--setting-sources", SOURCES,
+           "--settings", str(settings), "--output-format", "stream-json", "--verbose", "--include-hook-events", "--name", LANE]
+    return cmd + (["--plugin-dir", str(plugin)] if plugin else [])
+
+
 def start(arm: Path, args: argparse.Namespace, settings: Path, calls: list[dict], plugin: Path | None) -> None:
     """Run one worker to its end; its stream is ``arm/stream.jsonl``."""
     home = arm / "home"
@@ -196,9 +216,7 @@ def start(arm: Path, args: argparse.Namespace, settings: Path, calls: list[dict]
     env = {**kept, "HOME": str(home), "CLAUDE_CONFIG_DIR": str(args.config_dir), "DISABLE_AUTOUPDATER": "1", "OPTIGUARD_LANE": LANE}
     if args.model:
         env["ANTHROPIC_MODEL"] = args.model
-    cmd = [args.claude, "-p", order(calls, str(home)), "--permission-mode", "bypassPermissions", "--permission-prompts", "none",
-           "--settings", str(settings), "--output-format", "stream-json", "--verbose", "--include-hook-events", "--name", LANE]
-    cmd += ["--plugin-dir", str(plugin)] if plugin else []
+    cmd = worker_command(args.claude, order(calls, str(home)), settings, plugin)
     with open(arm / "stream.jsonl", "w", encoding="utf-8") as out, open(arm / "stderr.txt", "w", encoding="utf-8") as err:
         try:
             subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=env, cwd=args.cwd, timeout=args.timeout, check=False)

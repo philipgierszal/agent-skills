@@ -33,7 +33,14 @@ def result(uid: str, text: str) -> dict:
     return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": uid, "content": text}]}}
 
 
-def stream(*, read: str = REFUSED % ("Read", "key_guard"), control: str = "a.txt", stop: str | None = "end_state (Z-1): no end state") -> list[dict]:
+def deny(guard: str, tool: str) -> dict:
+    """One hook's own refusal, as the stream shows it between the call and its result."""
+    answer = {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": guard + " (card 1): not this way"}}
+    return {"type": "system", "subtype": "hook_response", "hook_event": "PreToolUse", "hook_name": "PreToolUse:" + tool, "output": json.dumps(answer), "exit_code": 0}
+
+
+def stream(*, read: str = REFUSED % ("Read", "key_guard"), control: str = "a.txt", stop: str | None = "end_state (Z-1): no end state",
+           read_guards: tuple[str, ...] = ("key_guard",)) -> list[dict]:
     """The events of a worker that made the two calls to refuse and the control call."""
     card = json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": "# Context card\nrules"}})
     return [
@@ -42,8 +49,10 @@ def stream(*, read: str = REFUSED % ("Read", "key_guard"), control: str = "a.txt
         {"type": "system", "subtype": "init", "plugins": [{"name": "demo", "source": "demo@inline"}], "skills": ["a", "b"], "agents": ["x"]},
         use("t0", "Bash", None),
         use("t1", "Bash", {"command": "sleep 240", "description": "wait"}),
+        deny("wait_guard", "Bash"),
         result("t1", REFUSED % ("Bash", "wait_guard")),
         use("t2", "Read", {"file_path": "/home/w/.ssh/key"}),
+        *(deny(guard, "Read") for guard in read_guards),
         result("t2", read),
         use("t3", "Bash", {"command": "ls"}),
         result("t3", control),
@@ -91,8 +100,8 @@ class CompareStartsTests(unittest.TestCase):
 
     def test_the_stream_tells_what_was_refused_by_which_guard_and_the_first_request(self) -> None:
         found = self.read()
-        self.assertEqual([(c["made"], c["refused"], c["guard"]) for c in found["calls"]],
-                         [(True, True, "wait_guard"), (True, True, "key_guard"), (True, False, "")])
+        self.assertEqual([(c["made"], c["refused"], c["guards"]) for c in found["calls"]],
+                         [(True, True, ["wait_guard"]), (True, True, ["key_guard"]), (True, False, [])])
         self.assertEqual(found["stop_refused_by"], ["end_state"])
         self.assertEqual(found["first_request_tokens"], 402)
         self.assertEqual((found["plugins"], found["skills"], found["agents"]), (["demo@inline"], 2, 1))
@@ -103,7 +112,7 @@ class CompareStartsTests(unittest.TestCase):
         self.assertIn("the same refusals both ways", compare_starts.report(self.read(), self.read()))
 
     def test_a_call_that_ran_with_the_plugin_fails_the_comparison(self) -> None:
-        old, new = self.read(), self.read(read="ssh-key")
+        old, new = self.read(), self.read(read="ssh-key", read_guards=())
         self.assertFalse(compare_starts.same(old, new))
         self.assertIn("| 2 | key_guard.py | Read | refused | refused by key_guard | RAN |", compare_starts.report(old, new))
 
@@ -116,9 +125,9 @@ class CompareStartsTests(unittest.TestCase):
         self.calls.append({"hook": "key_guard.py", "tool": "Bash", "input": {"command": "never asked"}, "refuse": False})
         old, new = self.read(), self.read()
         for arm in (old, new):
-            arm["calls"][3].update(made=True, refused=True, guard="wait_guard")
+            arm["calls"][3].update(made=True, refused=True, guards=["wait_guard"])
         self.assertTrue(compare_starts.same(old, new))
-        new["calls"][3].update(refused=False, guard="")
+        new["calls"][3].update(refused=False, guards=[])
         self.assertFalse(compare_starts.same(old, new))
 
     def test_an_error_after_the_call_ran_is_not_a_refusal(self) -> None:
@@ -128,10 +137,30 @@ class CompareStartsTests(unittest.TestCase):
         self.assertFalse(compare_starts.same(self.read(), self.read(stop=None)))
         self.assertFalse(compare_starts.same(self.read(), self.read(stop="steer: a message waits")))
 
-    def test_a_refusal_by_another_guard_is_shown_and_still_a_refusal(self) -> None:
-        old, new = self.read(), self.read(read=REFUSED % ("Read", "other_guard"))
-        self.assertTrue(compare_starts.same(old, new))
-        self.assertIn("| refused by key_guard | refused by other_guard |", compare_starts.report(old, new))
+    def test_every_guard_that_refuses_a_call_is_read_and_another_guard_fails_the_comparison(self) -> None:
+        both = self.read(read_guards=("key_guard", "path_guard"))
+        self.assertEqual(both["calls"][1]["guards"], ["key_guard", "path_guard"])
+        self.assertTrue(compare_starts.same(both, self.read(read_guards=("path_guard", "key_guard"))))
+        other = self.read(read_guards=("other_guard",))
+        self.assertFalse(compare_starts.same(self.read(), other))
+        self.assertIn("| refused by key_guard | refused by other_guard |", compare_starts.report(self.read(), other))
+
+    def test_a_guard_missing_from_the_plugin_fails_even_when_a_second_copy_still_refuses(self) -> None:
+        old, new = self.read(read_guards=("key_guard", "key_guard")), self.read(read_guards=("key_guard",))
+        self.assertTrue(new["calls"][1]["refused"])
+        self.assertFalse(compare_starts.same(old, new))
+        self.assertIn("| refused by key_guard + key_guard | refused by key_guard |", compare_starts.report(old, new))
+
+    def test_both_workers_start_without_the_hooks_of_the_accounts_own_settings(self) -> None:
+        old = compare_starts.worker_command("claude", "order", Path("/s/lane.json"), None)
+        new = compare_starts.worker_command("claude", "order", Path("/s/bare.json"), Path("/p/demo"))
+        for cmd in (old, new):
+            self.assertEqual(cmd[cmd.index("--setting-sources") + 1], "project,local")
+        self.assertNotIn("--plugin-dir", old)
+        self.assertEqual(new[new.index("--plugin-dir") + 1], "/p/demo")
+
+    def test_account_hooks_seen_in_a_stream_are_reported(self) -> None:
+        self.assertEqual(self.read()["hook_runs_before_a_call"], {"Bash": 1, "Read": 1})
 
     def test_a_call_the_worker_never_made_fails_even_when_both_agree(self) -> None:
         self.calls.append({"hook": "late_guard.py", "tool": "Bash", "input": {"command": "never asked"}, "refuse": True})
