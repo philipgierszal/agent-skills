@@ -135,29 +135,109 @@ def claude_transcripts(root: Path, since: dt.datetime, match: str) -> list[dict]
     return runs
 
 
-def codex_sessions(root: Path, since: dt.datetime) -> dict:
+def counter_growth(current: int, previous: int) -> int:
+    """Charge only new usage, including a reset of the cumulative counter."""
+    return current - previous if current >= previous else current
+
+
+def first_event(seen: set, kind: str, ident: str | None) -> bool:
+    if not ident:
+        return True
+    key = (kind, ident)
+    if key in seen:
+        return False
+    seen.add(key)
+    return True
+
+
+def legacy_growth(current: int, previous: int, granular: bool) -> int:
+    """After the first per-response event, snapshots repeat granular usage."""
+    return 0 if granular else counter_growth(current, previous)
+
+
+def codex_call(name: str, arguments: str) -> str:
+    if name in {"wait", "wait_agent"}:
+        return "wait"
+    if name in {"followup_task", "spawn_agent"}:
+        return "delegate"
+    if name in {"exec", "exec_command", "shell_command"}:
+        match = re.search(r"""["']?cmd["']?\s*:\s*["'`]""", arguments)
+        return classify("exec_command", arguments[match.end():] if match else arguments)
+    return classify(name)
+
+
+def codex_sessions(root: Path, since: dt.datetime, until: dt.datetime | None = None,
+                   *, project: str | None = None, max_context: int = 200_000) -> dict:
+    """Use per-response usage when available, otherwise difference legacy snapshots."""
+    until = until or dt.datetime.now(dt.timezone.utc)
     total = collections.Counter()
+    seen = set()
+    keys = ("input_tokens", "cached_input_tokens", "output_tokens")
     for path in root.rglob("*.jsonl"):
-        if dt.datetime.fromtimestamp(path.stat().st_mtime, dt.timezone.utc) < since:
+        if path.stat().st_mtime < since.timestamp():
             continue
-        last = None
-        for line in path.open(encoding="utf-8", errors="replace"):
-            if '"token_count"' in line:
-                try:
-                    last = json.loads(line)["payload"].get("info", {}).get("total_token_usage") or last
-                except (json.JSONDecodeError, KeyError, AttributeError):
-                    pass
-            elif '"function_call"' in line or '"custom_tool_call"' in line:
-                try:
-                    payload = json.loads(line)["payload"]
-                except (json.JSONDecodeError, KeyError):
+        row = collections.Counter()
+        previous = None
+        granular = False
+        matched = not project
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                if not any(marker in line for marker in (
+                    '"session_meta"', '"token_usage_record"', '"token_count"',
+                    '"function_call"', '"custom_tool_call"', '"function_call_output"',
+                    '"custom_tool_call_output"', '"compacted"'
+                )):
                     continue
-                text = str(payload.get("input") or payload.get("arguments") or "")
-                total["call_" + classify(payload.get("name", ""), text)] += 1
-        if last:
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                payload = event.get("payload") or {}
+                kind = payload.get("type") or event.get("type")
+                stamp = parse_time(event.get("timestamp", ""))
+                if kind == "session_meta" and project:
+                    cwd = payload.get("cwd", "").replace("\\", "/").rstrip("/")
+                    matched = cwd.split("/")[-1].casefold() == project.casefold()
+                    if not matched:
+                        break
+                if not matched or not stamp or not stamp.tzinfo or stamp >= until:
+                    continue
+                if kind == "token_count":
+                    current = (payload.get("info") or {}).get("total_token_usage")
+                    if current and stamp >= since:
+                        for key in keys:
+                            growth = legacy_growth(current.get(key, 0), (previous or {}).get(key, 0), granular)
+                            if growth:
+                                row[key] += growth
+                    previous = current or previous
+                elif stamp < since:
+                    continue
+                elif kind == "token_usage_record" and payload.get("usage"):
+                    granular = True
+                    if not first_event(seen, "response", payload.get("response_id")):
+                        continue
+                    usage = payload["usage"]
+                    row["steps"] += 1
+                    row["large_context"] += int(usage.get("input_tokens", 0) >= max_context)
+                    for key in keys:
+                        row[key] += usage.get(key, 0)
+                elif kind in {"custom_tool_call", "function_call"}:
+                    if not first_event(seen, "call", payload.get("call_id")):
+                        continue
+                    args = str(payload.get("input") or payload.get("arguments") or "")
+                    row["call_" + codex_call(payload.get("name", ""), args)] += 1
+                elif kind in {"custom_tool_call_output", "function_call_output"}:
+                    if not first_event(seen, "output", payload.get("call_id")):
+                        continue
+                    size = len(str(payload.get("output", "")))
+                    row["tool_chars"] += size
+                    if size > 4000:
+                        row["large_chars"] += size
+                elif kind == "compacted":
+                    row["compactions"] += 1
+        if row:
+            total.update(row)
             total["sessions"] += 1
-            for key in ("input_tokens", "cached_input_tokens", "output_tokens"):
-                total[key] += last.get(key, 0)
     return total
 
 
@@ -230,14 +310,21 @@ def report(args: argparse.Namespace) -> str:
     else:
         out += ["## Claude", "", "No transcripts in this window.", ""]
     if not args.no_codex:
-        cx = codex_sessions(Path(args.codex_root).expanduser(), since)
+        cx = codex_sessions(Path(args.codex_root).expanduser(), since,
+                            project=args.codex_project, max_context=args.max_context)
         if cx["sessions"]:
             out += ["## Codex", "",
                     f"- {cx['sessions']} sessions, input {m(cx['input_tokens'])} "
                     f"({cx['cached_input_tokens'] / max(1, cx['input_tokens']):.0%} cached), "
                     f"output {m(cx['output_tokens'])}.",
-                    f"- Tool calls: read {cx['call_read']}, write {cx['call_write']}, run {cx['call_run']} "
-                    f"(read:write {cx['call_read'] / max(1, cx['call_write']):.1f}:1).", ""]
+                    f"- Fresh input {m(cx['input_tokens'] - cx['cached_input_tokens'])}, "
+                    f"{cx['large_context']} of {cx['steps']} recorded responses at or above "
+                    f"{args.max_context} input tokens, {cx['compactions']} compactions.",
+                    f"- Estimated tool categories by call: read {cx['call_read']}, write {cx['call_write']}, "
+                    f"verify {cx['call_verify']}, run {cx['call_run']}, delegate {cx['call_delegate']}, "
+                    f"wait {cx['call_wait']}, other {cx['call_other']}.",
+                    f"- Tool output over 4,000 characters supplied "
+                    f"{cx['large_chars'] / max(1, cx['tool_chars']):.1%} of returned characters.", ""]
         else:
             out += ["## Codex", "", "No sessions in this window.", ""]
     if args.repo:
@@ -265,6 +352,7 @@ def main() -> None:
     p.add_argument("--budget", type=float, default=60, help="input-token budget per run, in millions")
     p.add_argument("--claude-root", default="~/.claude/projects")
     p.add_argument("--codex-root", default="~/.codex/sessions")
+    p.add_argument("--codex-project", help="exact checkout folder name for Codex sessions")
     p.add_argument("--no-codex", action="store_true")
     print(report(p.parse_args()))
 
