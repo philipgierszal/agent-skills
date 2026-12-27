@@ -4,14 +4,14 @@ description: Use for every request that may become work - a chat message, a tick
 license: MIT
 metadata:
   author: philipgierszal
-  compatibility: Requires Git and Python 3.10+ (standard library only). Needs a task tracker and the organisation's site profile naming the card writer, the process pages, the register and how questions reach people.
+  compatibility: Requires Git and Python 3.10+ (standard library only). Needs a task tracker and the organisation's site profile naming the card form and its writer, the process pages, the register and how questions reach people.
 ---
 
 # From a request to a ready card
 
 One request in, one card out, or a plain reason why there is none. The facts go into a small request file; a program refuses to print a card while the source, the kind or the analysis is missing. Never write a card by hand.
 
-Read the site profile first: tracker and card writer, process pages, register, who is asked and how. It wins over this skill.
+Read the site profile first: tracker and card writer, card form, process pages, register, who is asked and how. It wins over this skill.
 
 ```bash
 python3 scripts/request_card.py new error > request.json   # empty file; kinds are in references/lists.json
@@ -54,7 +54,7 @@ Read before asking: never ask what the system, the page or an earlier answer alr
 
 ### Card (f)
 
-The top is for the person who asked: who it concerns, what is wrong today with one example, what will change, how we will know. It fits one phone screen: the program refuses long lines, clock times, file names and internal numbers there. Name people by role. Below it, for the builder: today/after tables, "can start when", "done when" (1-3 points, each with a check on a real record), what is not covered, risk and undo, time. The layout is [card-template.md](references/card-template.md); the site may give its own with `--template`.
+The top is for the person who asked: who it concerns, what is wrong today with one example, what will change, how we will know. It fits one phone screen: the program refuses long lines, clock times, file names and internal numbers there. Name people by role. Below it, for the builder: today/after tables, "can start when", "done when" (1-3 points, each with a check on a real record), what is not covered, risk and undo, time. One organisation has one card form. When the site profile names one, fill that form from the complete request file and check it with the site's own program; [card-template.md](references/card-template.md) is only for a site without a form.
 
 The printed card goes to the tracker only through the site's card writer.
 
