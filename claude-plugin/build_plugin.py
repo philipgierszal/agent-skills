@@ -21,6 +21,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 ROOT_MARK = "${CLAUDE_PLUGIN_ROOT}/hooks"
+BYTECODE = re.compile(r"\.pyc(\.\d+)?$")  # with a number: Python's own file before its rename
 LISTING = """import json, pathlib, sys
 tree, module = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 sys.path.insert(0, str((tree / module).parent))
@@ -164,7 +166,7 @@ def refuse_foreign(out: Path, name: str) -> None:
         ours = None
     if ours is None:
         raise BuildError("%s is not an earlier build of %s; it was left as it is, choose another --out" % (out, name))
-    foreign = sorted(path for p in out.rglob("*") if (p.is_symlink() or not p.is_dir()) and p.suffix != ".pyc"
+    foreign = sorted(path for p in out.rglob("*") if (p.is_symlink() or not p.is_dir()) and not BYTECODE.search(p.name)
                      and (path := str(p.relative_to(out))) not in ours)
     if foreign:
         raise BuildError("%s holds files that the build did not make; it was left as it is, move them out first: %s%s"

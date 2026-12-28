@@ -205,7 +205,8 @@ class BuildPluginTests(unittest.TestCase):
     def test_an_earlier_build_and_an_empty_folder_are_replaced(self) -> None:
         self.out.mkdir()
         plugin = self.built()
-        self.write(plugin / "hooks/__pycache__/words.cpython-312.pyc", "bytecode")
+        for bytecode in ("words.cpython-312.pyc", "words.cpython-312.pyc.140213"):  # the second: a hook killed while Python wrote it
+            self.write(plugin / "hooks/__pycache__" / bytecode, "bytecode")
         self.write(self.tools / "scripts/words.py", 'REFUSED = "rm -r"\n')
         git(self.tools, "commit", "-q", "-am", "the word changed")
         self.built()
