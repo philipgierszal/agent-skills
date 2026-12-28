@@ -32,14 +32,38 @@ def filled(kind: str = "error") -> dict:
                      "proof": "The next label is right", "department": "Logistics", "step": "Print the label", "risk": "low",
                      "undo": "Put the old layout back", "estimate": "1 hour",
                      "done_when": [{"result": "The label is right", "check": "print label 7"}]}
-    file["questions"] = [{"question": "Which price?", "options": ["today", "order"], "changes": "the field we read",
+    file["questions"] = [{"question": "Which price?", "to": "owner", "about": "function", "options": ["today", "order"], "changes": "the field we read",
                           "asked": "2026-12-01", "answer": "today", "answered_by": "owner"}]
+    file["quality"] = {name: {"met": True, "gap": "", "closed_by": ""} for name in request_card.LISTS["quality"]}
     row = {"name": "Label", "link": "", "today": "old price", "after": "new price"}
     file["analysis"] |= {"example": {"record": "Label 7", "link": LINK, "shows": "price of 30 November", "read_at": "2026-12-01"},
                          "cause": "The layout reads the order", "native_has": "price lists", "native_missing": "nothing on the label",
                          "touches": {"screens": [row], "data": "only read", "connections": "none used", "roles": "same people"}}
     file["analysis"]["extra"] = {key: f"known, {LINK}" for key in request_card.LISTS["kinds"][kind]["extra"]}
+    if kind == "feature":
+        file["card"]["not_covered"] = ["Labels printed last week"]
+        file["business"] |= {"step": "Print the label", "role": "warehouse", "today": "reads the price from the order", "target": "reads today's price",
+                             "scale": {"count": "40 labels", "period": "a day", "cost": "2 wrong labels a week", "read_from": LINK, "read_at": "2026-12-01"},
+                             "examples": [{"record": "Label 7", "link": LINK, "shows": "price of 30 November"}]}
+        file["system"] |= {"native_shown": LINK, "chosen": "price list", "chosen_by": f"owner, {LINK}",
+                           "options": [{"name": "price list", "pros": "native", "cons": "one more read"}, {"name": "copy on the order", "pros": "fast", "cons": "gets old"}]}
     return file
+
+
+def larger() -> dict:
+    """A new function that changes data and a connection: the full analysis is asked for."""
+    file = filled("feature")
+    row = {"name": "Price on the label", "link": "", "today": "copied once", "after": "read each time"}
+    file["analysis"]["touches"] |= {"data": [row], "connections": [row]}
+    file["business"] |= {"rules": ["The price of the print day counts"],
+                         "examples": [{"record": f"Label {number}", "link": LINK, "shows": "an old price"} for number in (7, 8, 9)]}
+    file["system"] |= {"old_system_off": "nothing, the price list lives here", "performance": "40 labels a day, under a second each",
+                       "test_plan": "labels 7, 8 and 9 as the warehouse", "risks": ["a label without a price list"],
+                       "integration": {"data_owner": "this system", "direction": "none goes out", "on_refusal": "the label says that no price was found"}}
+    return file
+
+
+FIVE = [f"Which field holds the price ({number})? => What changes, data" for number in range(5)]
 
 
 class RequestCardTests(unittest.TestCase):
@@ -338,6 +362,115 @@ class RequestCardTests(unittest.TestCase):
                 code, _, err, _ = self.run_command(filled(), "card", "--template", str(layout))
                 self.assertEqual(code, 2)
                 self.assertIn(f"unknown fields: {name}", err)
+
+    def test_the_words_get_a_score_and_every_gap_is_closed(self) -> None:
+        file = filled()
+        self.assertEqual(request_card.score(file), 5)
+        file["quality"]["checkable"] = {"met": False, "gap": "", "closed_by": ""}
+        self.refused(file, "quality: checkable, say what is missing")
+        file["quality"]["checkable"]["gap"] = "no record named"
+        self.refused(file, "quality: checkable, closed_by is one of found, question, assumed, split")
+        file["quality"]["checkable"]["closed_by"] = "found"
+        self.assertEqual((self.run_command(file, "check")[0], request_card.score(file)), (0, 4))
+        self.assertIn("4 of 5 as it was said. Missing then: checkable: no record named (found).", self.run_command(file, "card")[1])
+        file["quality"]["complete"]["met"] = "yes"
+        self.refused(file, "quality: complete, true or false")
+        file = filled()
+        file["quality"]["one_thing"], file["questions"] = {"met": False, "gap": "two results", "closed_by": "question"}, []
+        self.refused(file, "quality: a gap is closed by a question, and no question is written")
+
+    def test_at_most_five_questions_and_the_owner_only_decides(self) -> None:
+        file = filled()
+        file["questions"] = file["questions"] * 6
+        self.refused(file, "questions: at most 5")
+        file = filled()
+        file["questions"][0] |= {"to": "owner", "about": "which field"}
+        self.refused(file, "question 1: about is one of function, process, priority")
+        file["questions"][0] |= {"to": "somebody"}
+        self.refused(file, "question 1: to is one of requester, owner")
+        file["questions"][0] |= {"to": "requester", "about": ""}
+        self.assertEqual(self.run_command(file, "check")[0], 0)
+
+    def test_a_new_function_needs_the_business_analysis(self) -> None:
+        for change, reason in (
+            (lambda f: f["business"].update(role=""), "business: role"),
+            (lambda f: f["business"]["scale"].update(count="often"), "business: scale, count has no number"),
+            (lambda f: f["business"]["scale"].update(read_from=""), "business: scale, read_from"),
+            (lambda f: f["business"].update(examples=[]), "business: 1 real documents as examples"),
+            (lambda f: f["card"].update(not_covered=[]), "business: card, not_covered says what this function leaves out"),
+            (lambda f: f.pop("business"), "business: step"),
+        ):
+            with self.subTest(reason=reason):
+                file = filled("feature")
+                change(file)
+                self.refused(file, reason)
+        self.assertNotIn("business", filled("error"))
+
+    def test_a_new_function_needs_two_options_and_the_native_way_shown(self) -> None:
+        for change, reason in (
+            (lambda f: f["system"].update(native_shown="it has price lists"), "system: native_shown"),
+            (lambda f: f["system"]["options"].pop(), "system: 2-4 options"),
+            (lambda f: f["system"]["options"][1].update(cons=""), "system: option 2, cons"),
+            (lambda f: f["system"].update(chosen="the best one"), "system: chosen is the name of one option"),
+            (lambda f: f["system"].update(chosen_by=""), "system: chosen_by"),
+        ):
+            with self.subTest(reason=reason):
+                file = filled("feature")
+                change(file)
+                self.refused(file, reason)
+        card = self.run_command(filled("feature"), "card")[1]
+        self.assertIn("| price list (chosen) | native | one more read |", card)
+        self.assertIn("Size: small.", card)
+
+    def test_the_size_of_the_analysis_follows_what_changes(self) -> None:
+        self.assertTrue(request_card.small(filled("feature")))
+        self.assertFalse(request_card.small(larger()))
+        self.assertEqual(self.run_command(larger(), "check")[0], 0)
+        short = larger()
+        short["business"]["rules"], short["business"]["examples"] = [], short["business"]["examples"][:1]
+        short["system"] |= {"risks": [], "test_plan": "", "integration": {}}
+        _, _, err, _ = self.run_command(short, "check")
+        for reason in ("business: 3 real documents", "business: rules, at least one", "system: test_plan", "system: integration, data_owner",
+                       "system: integration, on_refusal", "system: risks, at least one"):
+            self.assertIn(reason, err)
+        risky = filled("feature")
+        risky["card"]["risk"] = "high"
+        self.assertFalse(request_card.small(risky))
+        self.assertIn("When the other system refuses: the label says that no price was found.", self.run_command(larger(), "card")[1])
+
+    def test_a_new_function_passes_with_five_questions_of_a_builder(self) -> None:
+        file = filled("feature")
+        code, _, err, _ = self.run_command(file, "ready", "--by", "reader", "--verdict", "pass", "--note", "opened label 7")
+        self.assertEqual(code, 1)
+        self.assertIn("ready: a new function passes with 5 questions of a builder", err)
+        code, _, err, _ = self.run_command(file, "ready", "--by", "reader", "--verdict", "pass", "--note", "opened label 7", "--q", "no answer")
+        self.assertIn("ready: each --q is", err)
+        options = [part for question in FIVE for part in ("--q", question)]
+        code, _, _, saved = self.run_command(file, "ready", "--by", "reader", "--verdict", "pass", "--note", "opened label 7", *options)
+        self.assertEqual((code, len(saved["ready"]["questions"])), (0, 5))
+        self.assertEqual(self.run_command(filled("error"), "ready", "--by", "reader", "--verdict", "pass", "--note", "opened label 7")[0], 0)
+        self.assertEqual(self.run_command(file, "ready", "--by", "reader", "--verdict", "fail", "--note", "the price field is not named")[0], 0)
+
+    def test_step_says_where_the_request_stands(self) -> None:
+        def stands(file: dict) -> str:
+            return self.run_command(file, "step")[1]
+        file = filled("feature")
+        self.assertIn("f (ready to build), quality 5/5: a reader who did not write it", stands(file))
+        file["system"]["options"] = []
+        self.assertIn("e (system analysis)", stands(file))
+        file["business"]["role"] = ""
+        self.assertIn("d (business analysis), quality 5/5: business: role", stands(file))
+        file["kind"] = "wish"
+        self.assertIn("c (kind)", stands(file))
+        file["questions"][0]["answer"] = ""
+        self.assertIn("b (answer first, then questions)", stands(file))
+        file["source"]["words"] = ""
+        self.assertIn("a (words and quality)", stands(file))
+        question = filled()
+        question["kind"] = "question"
+        self.assertIn("c (kind), quality 5/5: ends here without a card: answer it", stands(question))
+        _, _, _, ready = self.run_command(filled(), "ready", "--by", "reader", "--verdict", "pass", "--note", "opened label 7")
+        self.assertIn("g (done), quality 5/5: release, then the same points checked again", stands(ready))
 
     def test_an_empty_file_lists_everything_and_never_crashes(self) -> None:
         for file in ({}, *(request_card.blank(kind) for kind in request_card.LISTS["kinds"])):

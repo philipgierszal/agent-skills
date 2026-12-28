@@ -20,6 +20,7 @@
 | From | {{source}} |
 | Risk | {{risk}} |
 | Existing card | {{existing_card}} |
+| Quality of the request | {{quality}} |
 
 > {{words}}
 
@@ -41,6 +42,8 @@ The system already has: {{native_has}}. Missing: {{native_missing}}.
 
 {{extras}}
 
+{{business}}
+{{system}}
 ## Can start when
 
 {{start_when}}

@@ -3,8 +3,9 @@
 
     request_card.py new KIND                    empty request file for this kind
     request_card.py check FILE                  list what is missing (exit 1) or say it is complete
+    request_card.py step FILE                   the step the request stands on, a to g, and what it waits for
     request_card.py card FILE [--template T]    print the card; nothing is printed while something is missing
-    request_card.py ready FILE --by WHO --verdict pass|fail --note TEXT
+    request_card.py ready FILE --by WHO --verdict pass|fail --note TEXT [--q "QUESTION => WHERE THE CARD ANSWERS IT" ...]
     request_card.py done FILE --by WHO --built-by WHO --proof 1=LINK ... --first-use LINK
 
 Only `ready` and `done` write, and only to FILE. Exit codes: 0 done, 1 refused, 2 the file cannot be read.
@@ -34,6 +35,8 @@ SECTIONS = {
 }
 CRITERIA = (1, 3)
 OPTIONS = (2, 4)
+STEPS = {"a": "words and quality", "b": "answer first, then questions", "c": "kind", "d": "business analysis",
+         "e": "system analysis", "f": "ready to build", "g": "done"}
 
 
 def blank(kind: str) -> dict:
@@ -45,7 +48,8 @@ def blank(kind: str) -> dict:
         "author": "",
         "kind": kind,
         **file,
-        "questions": [{"question": "", "options": ["", ""], "changes": "", "asked": "", "answer": "", "answered_by": ""}],
+        "quality": {name: {"met": None, "gap": "", "closed_by": ""} for name in LISTS["quality"]},
+        "questions": [{"question": "", "to": "", "about": "", "options": ["", ""], "changes": "", "asked": "", "answer": "", "answered_by": ""}],
         "assumed": [],
         "analysis": {
             "example": {"record": "", "link": "", "shows": "", "read_at": ""},
@@ -56,6 +60,17 @@ def blank(kind: str) -> dict:
             "extra": dict.fromkeys(LISTS["kinds"][kind]["extra"], ""),
         },
         "blocked_by": [],
+        **(feature_blank() if kind == "feature" else {}),
+    }
+
+
+def feature_blank() -> dict:
+    """What only a new function needs: the business analysis and the system analysis."""
+    return {
+        "business": {**dict.fromkeys(LISTS["business"], ""), "scale": dict.fromkeys(LISTS["scale"], ""), "rules": [], "exceptions": [],
+                     "examples": [{"record": "", "link": "", "shows": ""}]},
+        "system": {**dict.fromkeys(LISTS["system"], ""), "integration": dict.fromkeys(LISTS["integration"], ""), "risks": [],
+                   "options": [{"name": "", "pros": "", "cons": ""}, {"name": "", "pros": "", "cons": ""}], "chosen": "", "chosen_by": ""},
     }
 
 
@@ -97,6 +112,28 @@ def source_gaps(file: dict) -> list[str]:
     return gaps
 
 
+def score(file: dict) -> int:
+    """How many of the five quality points the words met as they were said."""
+    return sum(section(section(file, "quality"), name).get("met") is True for name in LISTS["quality"])
+
+
+def quality_gaps(file: dict) -> list[str]:
+    """Each point is yes or no; a no says what is missing and how it was closed."""
+    quality, gaps = section(file, "quality"), []
+    for name, meaning in LISTS["quality"].items():
+        point = section(quality, name)
+        if not isinstance(point.get("met"), bool):
+            gaps.append(f"quality: {name}, true or false ({meaning})")
+        elif not point["met"] and not text(point.get("gap")):
+            gaps.append(f"quality: {name}, say what is missing")
+        elif not point["met"] and point.get("closed_by") not in LISTS["closed_by"]:
+            gaps.append(f"quality: {name}, closed_by is one of " + ", ".join(LISTS["closed_by"]))
+    asked = any(section(quality, name).get("closed_by") == "question" for name in LISTS["quality"])
+    if asked and not rows(file.get("questions")):
+        gaps.append("quality: a gap is closed by a question, and no question is written")
+    return gaps
+
+
 def kind_gaps(file: dict) -> list[str]:
     kind = text(file.get("kind"))
     if kind in LISTS["no_card"]:
@@ -132,11 +169,23 @@ def question_gaps(file: dict) -> list[str]:
             gaps.append(f"question {number}: {OPTIONS[0]}-{OPTIONS[1]} options, the recommendation first")
         if not text(row.get("answer")) or not text(row.get("answered_by")):
             gaps.append(f"question {number}: no answer yet")
+        gaps += asked_gaps(number, row)
+    if len(asked) > LISTS["max_questions"]:
+        gaps.append(f"questions: at most {LISTS['max_questions']}; decide the rest and write it under assumed")
     if len({text(row.get("asked")) for row in rows(asked)}) > 1:
         gaps.append("questions: all are asked at once, with one time in asked")
     elif rows(asked) and not moment(rows(asked)[0].get("asked")):
         gaps.append("questions: asked is a date, YYYY-MM-DD, with or without HH:MM")
     return gaps + sentences_gaps(file, "assumed")
+
+
+def asked_gaps(number: int, row: dict) -> list[str]:
+    """The person who asked answers about their work; the owner only about a function, a process or what comes first."""
+    to = row.get("to")
+    if to not in LISTS["ask"]:
+        return [f"question {number}: to is one of " + ", ".join(LISTS["ask"])]
+    topics = LISTS["ask"][to]
+    return [f"question {number}: about is one of " + ", ".join(topics)] if topics and row.get("about") not in topics else []
 
 
 def sentences_gaps(holder: dict, key: str) -> list[str]:
@@ -146,13 +195,87 @@ def sentences_gaps(holder: dict, key: str) -> list[str]:
     return [] if good else [f"{key}: a list of sentences"]
 
 
-def analysis_gaps(file: dict) -> list[str]:
+def cause_gaps(file: dict) -> list[str]:
     analysis = section(file, "analysis")
     example = section(analysis, "example")
     gaps = [f"analysis: example, {key}" for key in ("record", "link", "shows", "read_at") if not text(example.get(key))]
     if text(example.get("link")) and not LINK.match(text(example["link"])):
         gaps.append("analysis: example, link is not an address")
-    gaps += [f"analysis: {key}" for key in ("cause", "native_has", "native_missing") if not text(analysis.get(key))]
+    return gaps + ([] if text(analysis.get("cause")) else ["analysis: cause"])
+
+
+def changed(file: dict) -> dict[str, int]:
+    """How many things change, by list; the size of the analysis follows from it."""
+    touches = section(section(file, "analysis"), "touches")
+    return {name: len(rows(touches.get(name))) for name in LISTS["touches"]}
+
+
+def small(file: dict) -> bool:
+    """A small request gets the short analysis: few things change, no data, no connection, low risk."""
+    limit, count = LISTS["small"], changed(file)
+    return (sum(count.values()) <= limit["rows"] and not any(count[name] for name in limit["without"])
+            and section(file, "card").get("risk") == limit["risk"])
+
+
+def business_gaps(file: dict) -> list[str]:
+    """A new function: whose step it is, how often it hurts and what the rules are, on real documents."""
+    if text(file.get("kind")) != "feature":
+        return []
+    business = section(file, "business")
+    gaps = [f"business: {key} ({what})" for key, what in LISTS["business"].items() if not text(business.get(key))]
+    scale = section(business, "scale")
+    gaps += [f"business: scale, {key} ({what})" for key, what in LISTS["scale"].items() if not text(scale.get(key))]
+    if text(scale.get("count")) and not re.search(r"\d", text(scale["count"])):
+        gaps.append("business: scale, count has no number")
+    if text(scale.get("read_at")) and not moment(scale["read_at"]):
+        gaps.append("business: scale, read_at is a date, YYYY-MM-DD, with or without HH:MM")
+    wanted = LISTS["small"]["examples"] if small(file) else LISTS["full"]["examples"]
+    examples = rows(business.get("examples"))
+    good = [row for row in examples if all(text(row.get(key)) for key in ("record", "link", "shows")) and LINK.match(text(row["link"]))]
+    if len(good) < wanted or len(good) < len(examples):
+        gaps.append(f"business: {wanted} real documents as examples, each with record, link and what it shows")
+    gaps += [f"business: {line}" for key in ("rules", "exceptions") for line in sentences_gaps(business, key)]
+    if not small(file) and len(business.get("rules") or []) < LISTS["full"]["rules"]:
+        gaps.append("business: rules, at least one; a function without a rule is a small one")
+    if not section(file, "card").get("not_covered"):
+        gaps.append("business: card, not_covered says what this function leaves out")
+    return gaps
+
+
+def options_gaps(system: dict) -> list[str]:
+    options = rows(system.get("options"))
+    gaps = []
+    if not OPTIONS[0] <= len(options) <= OPTIONS[1]:
+        gaps.append(f"system: {OPTIONS[0]}-{OPTIONS[1]} options, each with name, pros and cons")
+    gaps += [f"system: option {number}, {key}" for number, row in enumerate(options, 1) for key in ("name", "pros", "cons") if not text(row.get(key))]
+    names = [text(row.get("name")) for row in options]
+    if text(system.get("chosen")) not in [name for name in names if name]:
+        gaps.append("system: chosen is the name of one option")
+    return gaps + ([] if text(system.get("chosen_by")) else ["system: chosen_by, who chose and where it is written"])
+
+
+def system_gaps(file: dict) -> list[str]:
+    """A new function: the native way shown, the options compared, and for a larger one the connection, the risks and the tests."""
+    if text(file.get("kind")) != "feature":
+        return []
+    system = section(file, "system")
+    native = text(system.get("native_shown"))
+    gaps = [] if LINK.match(native) else ["system: native_shown (%s)" % LISTS["system"]["native_shown"]]
+    gaps += options_gaps(system)
+    if small(file):
+        return gaps
+    gaps += [f"system: {key} ({what})" for key, what in LISTS["system"].items() if key != "native_shown" and not text(system.get(key))]
+    integration = section(system, "integration")
+    gaps += [f"system: integration, {key} ({what})" for key, what in LISTS["integration"].items() if not text(integration.get(key))]
+    gaps += [f"system: {line}" for line in sentences_gaps(system, "risks")]
+    if len(system.get("risks") or []) < LISTS["full"]["risks"]:
+        gaps.append("system: risks, at least one")
+    return gaps
+
+
+def analysis_gaps(file: dict) -> list[str]:
+    analysis = section(file, "analysis")
+    gaps = [f"analysis: {key}" for key in ("native_has", "native_missing") if not text(analysis.get(key))]
     touches = section(analysis, "touches")
     for name in LISTS["touches"]:
         value = touches.get(name)
@@ -228,14 +351,44 @@ def top_gaps(file: dict) -> list[str]:
     return gaps
 
 
+def blocked_gaps(file: dict) -> list[str]:
+    blocked = file.get("blocked_by")
+    return [f"blocked by {card}" for card in blocked] if isinstance(blocked, list) else ["blocked_by: a list, empty when nothing comes first"]
+
+
+BY_STEP = {
+    "a": (source_gaps, quality_gaps),
+    "b": (already_gaps, question_gaps),
+    "c": (kind_gaps,),
+    "d": (cause_gaps, business_gaps),
+    "e": (analysis_gaps, system_gaps),
+    "f": (card_gaps, top_gaps, clock_gaps, verdict_gaps, blocked_gaps),
+}
+
+
+def step_gaps(file: dict) -> dict[str, list[str]]:
+    """What is missing at each step; a kind that gets no card ends at its kind."""
+    no_card = text(file.get("kind")) in LISTS["no_card"]
+    steps = ("a", "c") if no_card else tuple(BY_STEP)
+    return {step: [gap for check in BY_STEP[step] for gap in check(file)] for step in steps}
+
+
 def gaps(file: dict) -> list[str]:
     """Everything that is missing, in the order of the steps."""
-    found = source_gaps(file) + kind_gaps(file)
-    if text(file.get("kind")) in LISTS["no_card"]:
-        return found
-    found += already_gaps(file) + question_gaps(file) + analysis_gaps(file) + card_gaps(file) + top_gaps(file) + clock_gaps(file) + verdict_gaps(file)
-    blocked = file.get("blocked_by")
-    return found + ([f"blocked by {card}" for card in blocked] if isinstance(blocked, list) else ["blocked_by: a list, empty when nothing comes first"])
+    return [gap for found in step_gaps(file).values() for gap in found]
+
+
+def step(file: dict) -> tuple[str, str]:
+    """The step the request stands on, and what it waits for there."""
+    if text(file.get("kind")) in LISTS["no_card"] and not source_gaps(file) + quality_gaps(file):
+        return "c", f"ends here without a card: {LISTS['no_card'][text(file['kind'])]}"
+    for letter, found in step_gaps(file).items():
+        if found:
+            return letter, found[0]
+    if not passed(file):
+        return "f", "a reader who did not write it"
+    done = section(file, "done")
+    return ("g", "done") if done.get("card") == fingerprint(file) else ("g", "release, then the same points checked again")
 
 
 def link(name: object, address: object) -> str:
@@ -280,6 +433,42 @@ def start_text(file: dict) -> str:
         "- [x] No open card has to come first",
         f"- [{'x' if passed(file) else ' '}] A reader who did not write the card says it can start: {verdict}",
     ])
+
+
+def quality_text(file: dict) -> str:
+    quality = section(file, "quality")
+    missing = [f"{name.replace('_', ' ')}: {text(point.get('gap'))} ({point.get('closed_by')})"
+               for name in LISTS["quality"] if not (point := section(quality, name)).get("met")]
+    return f"{score(file)} of {len(LISTS['quality'])} as it was said." + (" Missing then: " + "; ".join(missing) + "." if missing else "")
+
+
+def business_text(file: dict) -> str:
+    """The chapter of a new function; other kinds have none."""
+    if text(file.get("kind")) != "feature":
+        return ""
+    business, scale = file["business"], file["business"]["scale"]
+    examples = "; ".join(f"{link(row['record'], row['link'])}: {text(row['shows'])}" for row in rows(business.get("examples")))
+    lines = ["## Business analysis", "",
+             f"- Step and role: {text(business['step'])}, {text(business['role'])}",
+             f"- Today: {sentence(business['today'])}", f"- After: {sentence(business['target'])}",
+             f"- How often: {text(scale['count'])} {text(scale['period'])}; cost today: {text(scale['cost'])}. Read from {text(scale['read_from'])}, {text(scale['read_at'])}.",
+             bullets(business.get("rules"), "Rule: "), bullets(business.get("exceptions"), "Exception: "), f"- Examples: {examples}" if examples else ""]
+    return "\n".join(line for line in lines[:2] + [line for line in lines[2:] if line]) + "\n"
+
+
+def system_text(file: dict) -> str:
+    if text(file.get("kind")) != "feature":
+        return ""
+    system, integration = file["system"], section(file["system"], "integration")
+    options = [f"| {cell(row['name'])}{' (chosen)' if text(row['name']) == text(system['chosen']) else ''} | {cell(row['pros'])} | {cell(row['cons'])} |" for row in rows(system["options"])]
+    lines = ["## System analysis", "", f"Native function shown: {text(system['native_shown'])}. Size: {'small' if small(file) else 'full'}.", "",
+             "| Option | For | Against |", "|---|---|---|", *options, "", f"Chosen by: {text(system['chosen_by'])}"]
+    if not small(file):
+        lines += ["", f"- Owner of the data: {text(integration['data_owner'])}; direction: {text(integration['direction'])}",
+                  f"- When the other system refuses: {sentence(integration['on_refusal'])}",
+                  f"- When the old system is switched off: {sentence(system['old_system_off'])}",
+                  f"- Performance: {sentence(system['performance'])}", f"- Test plan: {sentence(system['test_plan'])}", bullets(system.get("risks"), "Risk: ")]
+    return "\n".join(lines) + "\n"
 
 
 def sentence(value: object) -> str:
@@ -327,6 +516,9 @@ def card(file: dict, template: str) -> str:
         "done_when": done_text(file),
         "questions": questions_text(file),
         "not_covered": bullets(top.get("not_covered")) or "Nothing was left out.",
+        "quality": quality_text(file),
+        "business": business_text(file),
+        "system": system_text(file),
     }
     unknown = set(FIELD.findall(template)) - set(values)
     if unknown:
@@ -350,8 +542,20 @@ def same(one: object, other: object) -> bool:
     return text(one).casefold() == text(other).casefold()
 
 
-def record_ready(file: dict, by: str, verdict: str, note: str) -> list[str]:
+def builder_questions(asked: list[str]) -> list[dict]:
+    """`question => where the card answers it`, as the reader wrote them."""
+    pairs = [[text(part) for part in line.split("=>", 1)] for line in asked]
+    return [{"question": pair[0], "answered_in": pair[1]} for pair in pairs if len(pair) == 2 and all(pair)]
+
+
+def record_ready(file: dict, by: str, verdict: str, note: str, asked: list[str] | None = None) -> list[str]:
     refused = gaps(file)
+    answered = builder_questions(asked or [])
+    if len(answered) < len(asked or []):
+        refused.append("ready: each --q is `question => where the card answers it`")
+    wanted = LISTS["builder_questions"] if text(file.get("kind")) == "feature" else 0
+    if verdict == "pass" and len(answered) < wanted:
+        refused.append(f"ready: a new function passes with {wanted} questions of a builder, each answered from the card (--q)")
     if not text(by) or same(by, file.get("author")):
         refused.append("ready: the reader is somebody other than the author")
     if not text(note):
@@ -360,7 +564,7 @@ def record_ready(file: dict, by: str, verdict: str, note: str) -> list[str]:
     if verdict == "pass" and before.get("verdict") == "fail" and before.get("card") == fingerprint(file):
         refused.append(f"ready: {text(before.get('by'))} failed this same text; correct it first: {text(before.get('note'))}")
     if not refused:
-        file["ready"] = {"by": text(by), "verdict": verdict, "note": text(note), "at": now(), "card": fingerprint(file)}
+        file["ready"] = {"by": text(by), "verdict": verdict, "note": text(note), "at": now(), "card": fingerprint(file), "questions": answered}
     return refused
 
 
@@ -387,13 +591,14 @@ def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new").add_argument("kind", choices=sorted(LISTS["kinds"]))
-    for name in ("check", "card", "ready", "done"):
+    for name in ("check", "step", "card", "ready", "done"):
         commands.add_parser(name).add_argument("file", type=Path)
     commands.choices["card"].add_argument("--template", type=Path, default=REFERENCES / "card-template.md")
     for name in ("ready", "done"):
         commands.choices[name].add_argument("--by", required=True)
     commands.choices["ready"].add_argument("--verdict", required=True, choices=("pass", "fail"))
     commands.choices["ready"].add_argument("--note", required=True)
+    commands.choices["ready"].add_argument("--q", action="append", default=[], metavar="QUESTION => ANSWERED IN")
     commands.choices["done"].add_argument("--built-by", required=True)
     commands.choices["done"].add_argument("--proof", action="append", default=[], metavar="N=LINK")
     commands.choices["done"].add_argument("--first-use", required=True)
@@ -415,9 +620,13 @@ def main(arguments: list[str] | None = None) -> int:
         return 2
 
     if args.command == "ready":
-        refused = record_ready(file, args.by, args.verdict, args.note)
+        refused = record_ready(file, args.by, args.verdict, args.note, args.q)
     elif args.command == "done":
         refused = record_done(file, args.by, args.built_by, dict(item.split("=", 1) for item in args.proof if "=" in item), args.first_use)
+    elif args.command == "step":
+        letter, waits = step(file)
+        print(f"{letter} ({STEPS[letter]}), quality {score(file)}/{len(LISTS['quality'])}: {waits}")
+        return 0
     else:
         refused = gaps(file)
     if refused:

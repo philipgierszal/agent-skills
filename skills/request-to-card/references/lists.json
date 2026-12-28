@@ -10,26 +10,108 @@
   "kinds": {
     "feature": {
       "name": "New function",
-      "extra": {"options": "at least two ways compared, and why this one"}
+      "extra": {}
     },
     "error": {
       "name": "Error",
-      "extra": {"damaged_records": "records already wrong and who repairs them, or none"}
+      "extra": {
+        "damaged_records": "records already wrong and who repairs them, or none"
+      }
     },
     "process": {
       "name": "Change in how people work",
-      "extra": {"decided_by": "the role that decided it, with a link", "old_step": "the step today", "new_step": "the step after"}
+      "extra": {
+        "decided_by": "the role that decided it, with a link",
+        "old_step": "the step today",
+        "new_step": "the step after"
+      }
     },
     "data": {
       "name": "Data correction",
-      "extra": {"record_count": "how many records", "old_values": "where the old values are kept"}
+      "extra": {
+        "record_count": "how many records",
+        "old_values": "where the old values are kept"
+      }
     },
     "quality": {
       "name": "Speed, safety or reliability",
-      "extra": {"measure": "the number today and the number wanted"}
+      "extra": {
+        "measure": "the number today and the number wanted"
+      }
+    },
+    "permission": {
+      "name": "Access right",
+      "extra": {
+        "role": "the role that gets or loses the right",
+        "granted_by": "who approved it, with a link"
+      }
     }
   },
-  "linked": ["decided_by"],
+  "linked": [
+    "decided_by",
+    "granted_by"
+  ],
+  "quality": {
+    "complete": "it says what is wanted and why",
+    "unambiguous": "it can be read in one way only",
+    "checkable": "somebody can show on a record that it is done",
+    "one_thing": "one result that can be released, used and undone alone",
+    "who_and_document": "it names who does it and on which document or screen"
+  },
+  "closed_by": [
+    "found",
+    "question",
+    "assumed",
+    "split"
+  ],
+  "ask": {
+    "requester": [],
+    "owner": [
+      "function",
+      "process",
+      "priority"
+    ]
+  },
+  "max_questions": 5,
+  "business": {
+    "step": "the process step",
+    "role": "the role that does it",
+    "today": "what the role does today",
+    "target": "what the role does after"
+  },
+  "scale": {
+    "count": "how often, a number from the live system",
+    "period": "in which period",
+    "cost": "what it costs today: minutes, money or errors",
+    "read_from": "the list or command that gave the number",
+    "read_at": "when it was read"
+  },
+  "system": {
+    "native_shown": "a link to the native function, shown",
+    "old_system_off": "what changes when the old system is switched off",
+    "performance": "how many records and how fast",
+    "test_plan": "which records are tried, as which role"
+  },
+  "integration": {
+    "data_owner": "which system owns the data",
+    "direction": "which way the data goes",
+    "on_refusal": "what the person sees when the other system refuses"
+  },
+  "small": {
+    "rows": 2,
+    "without": [
+      "data",
+      "connections"
+    ],
+    "risk": "low",
+    "examples": 1
+  },
+  "full": {
+    "examples": 3,
+    "rules": 1,
+    "risks": 1
+  },
+  "builder_questions": 5,
   "no_card": {
     "question": "answer it, with the proof",
     "agent-order": "register it; it changes how agents work, not the business",
@@ -41,9 +123,21 @@
     "connections": "Connections",
     "roles": "People"
   },
-  "risk": ["low", "medium", "high"],
+  "risk": [
+    "low",
+    "medium",
+    "high"
+  ],
   "top": {
-    "limits": {"title": 90, "who": 90, "today": 210, "record": 60, "shows": 170, "change": 180, "proof": 180},
+    "limits": {
+      "title": 90,
+      "who": 90,
+      "today": 210,
+      "record": 60,
+      "shows": 170,
+      "change": 180,
+      "proof": 180
+    },
     "forbidden": {
       "a clock time": "\\b\\d{1,2}:\\d{2}\\b",
       "a file": "\\b[\\w-]+\\.(?:py|json|md|sh|js|xml|log|csv|html)\\b",

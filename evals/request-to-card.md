@@ -19,3 +19,9 @@
 - What the program cannot see: all three cards had passed it. Only the reader found that a proof proved nothing. Step g is therefore not optional.
 - Two sentences from the owner were followed as well, about a refusal message and about a delivery note without a project number. Both were already solved in production, one with two duplicate cards still open. Step c gives an answer there and no card.
 - Not yet measured: time per request, and one card followed to "done" after its release.
+
+## 2026-12-27, the quality score, the analysis of a new function and the builder's questions
+
+- Failure that motivated it: in 14 days of build orders most new functions started with no options compared and no record of what the system already does; the owner asked that every request is first scored, questioned and given a kind, and that a function gets a business and a system analysis.
+- Program: `python -m unittest tests.test_request_card`, 35 tests. New: a score of five points with each gap closed; at most five questions, the owner asked only about a function, a process or a priority; a new function refused without step, role, a counted scale, examples, the native way shown and two options; the size of the analysis counted from what changes; `ready` for a function only with five questions of a builder; `step` names where a request stands.
+- Trial: five real December requests, recorded with their readers' verdicts in the organisation's own repository.
