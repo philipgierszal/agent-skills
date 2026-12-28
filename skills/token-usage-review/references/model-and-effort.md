@@ -22,7 +22,7 @@ The owner's current picks have one home and win over this table: `optiguard-proc
 | Planning, brief writing, reviewing a result against its brief | Opus | medium | Judgement matters, but the session should stay short |
 | Implementing a slice (new feature, data model, integration) | the owner's pick for builders | medium; high if the first attempt failed | Best code per token; high pays off only on hard problems |
 | Architecture, data-migration design, production-touching change, security review | Opus | high | A mistake costs more than the tokens |
-| Stuck after two attempts on Opus at high | Fable 5.2 | high | Twice the price; use it to unblock, not by default |
+| Stuck after two attempts on Opus at high | Opus | high | Change the approach or hand off to a fresh session; Fable is not used (owner, 2026-12-28) |
 | Mechanical edits: renames, link fixes, doc rewrites, branch clean-up, gate runs | Sonnet | low or medium | Half the price; no deep reasoning needed |
 | Checking a finished change (one diff, not the whole repo) | the owner's pick for verifiers | medium | Reads the change, reports a few findings |
 | Searching, reading, "where is X", log reading | Haiku 5.5 (or the Explore agent) | low | 40× cheaper than Opus; the answer is a location, not a design |
