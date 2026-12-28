@@ -50,6 +50,11 @@ claude plugin validate claude-plugin/built/optiguard
 build prints that commit's date. `--help` lists the options for another tools checkout, commit, plugin name or output
 folder. Each run builds in a folder of its own beside the target, so a check never disturbs a build. A finished build
 takes the target's place in two renames; a hook that starts between them fails, and a guard that fails refuses the call.
+If the second rename fails, the earlier build goes back to its place.
+
+A build replaces only a missing or empty folder or an earlier build of the same plugin. An `--out` folder without this
+plugin's `build.json`, or with a file that `build.json` does not list, is refused with exit 1 and left as it is; the
+message names the folder and the files. A listed file edited by hand is still replaced; `--check` shows it first.
 
 ## Start a worker with it
 
@@ -99,6 +104,8 @@ from the event streams, not from the workers' words: for every call, each guard 
   show that the hooks answer and do not simply fail on every call.
 - **Pass:** both workers made every call; every call was refused by the same guards both ways, each as often; every
   call to refuse was refused; one or more control calls ran; the same guard refused both stops.
+- **Not tried:** a guard whose samples to refuse name no `tool_name` (for example a `command_from` that points at the
+  tools repository's test cases). The report names it and there is no pass; write the command out in the samples file.
 - **Not in the live trial:** a sample that needs files of its own before the call. Run those directly against both
   hook folders.
 

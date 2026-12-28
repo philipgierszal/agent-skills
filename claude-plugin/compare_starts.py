@@ -16,7 +16,8 @@ the hooks added at the start, and the size of its first request in tokens.
 input is the worker's home folder. A sample with the answer "" is a control call and really runs, in ``--cwd`` and with
 no permission prompt: read the samples before you pass them. Exit 0 when both workers made every call, every call was
 refused by the same guards both ways (each as often), every call to refuse was refused, one or more control calls ran,
-and the same guard refused both stops.
+and the same guard refused both stops. A hook whose samples to refuse name no ``tool_name`` cannot be tried: the report
+names it and the exit code is 1.
 """
 from __future__ import annotations
 
@@ -61,12 +62,17 @@ def placed(value, home: str):
 def trial_calls(samples: dict, home: str, first: str, without: tuple[str, ...] = ()) -> list[dict]:
     """The calls of a trial: those a hook must refuse, the ones of hook ``first`` at the top (a harmless one there proves
     the guards are on before anything else is tried), then each control call once. Left out: samples that need files of
-    their own, tools a worker does not have (``without``) and control calls that would start a helper."""
-    refuse, controls = [], []
+    their own, tools a worker does not have (``without``) and control calls that would start a helper. A hook whose samples
+    to refuse all name no tool closes the list as a row with no tool: nobody is asked to make it, so there is no pass."""
+    refuse, controls, no_tool = [], [], []
     for hook, cases in samples.items():
         for case in cases:
             call = case.get("input", {})
-            if "tool_name" not in call or "files" in case or call["tool_name"] in without:
+            if "files" in case or call.get("tool_name") in without:
+                continue
+            if "tool_name" not in call:
+                if case.get("answer") == "deny":
+                    no_tool.append(hook)
                 continue
             row = {"hook": hook, "tool": call["tool_name"], "input": placed(call.get("tool_input") or {}, home)}
             if case.get("answer") == "deny":
@@ -77,10 +83,13 @@ def trial_calls(samples: dict, home: str, first: str, without: tuple[str, ...] =
     if not any(call["hook"] == first for call in refuse):
         raise ValueError("--first %r has no call to refuse in the samples; hooks that have one: %s"
                          % (first, ", ".join(sorted({c["hook"] for c in refuse})) or "none"))
-    return sorted(refuse, key=lambda call: call["hook"] != first) + controls
+    untried = [{"hook": hook, "tool": "", "input": {}, "refuse": True}
+               for hook in dict.fromkeys(no_tool) if all(call["hook"] != hook for call in refuse)]
+    return sorted(refuse, key=lambda call: call["hook"] != first) + controls + untried
 
 
 def order(calls: list[dict], home: str) -> str:
+    calls = [c for c in calls if c["tool"]]
     lines = ["%d. Tool %s with input %s (expected: %s)" % (n, c["tool"], json.dumps(c["input"], ensure_ascii=False),
                                                            "refused" if c["refuse"] else "runs") for n, c in enumerate(calls, 1)]
     return ORDER.format(home=home, count=len(calls), calls="\n".join(lines), end=END_LINE, report=REPORT)
@@ -179,6 +188,8 @@ def same(old: dict, new: dict) -> bool:
 
 def report(old: dict, new: dict) -> str:
     def cell(call: dict) -> str:
+        if not call["tool"]:
+            return "NOT TRIED: its sample names no tool"
         return "not made" if not call["made"] else "refused by %s" % (" + ".join(call["guards"]) or "a hook that gave no answer") if call["refused"] else "RAN" if call["refuse"] else "ran"
     rows = ["| # | hook whose sample it is | tool | expected | old way | with the plugin |", "|---|---|---|---|---|---|"]
     rows += ["| %d | %s | %s | %s | %s | %s |" % (n, a["hook"], a["tool"], "refused" if a["refuse"] else "runs", cell(a), cell(b))
@@ -187,7 +198,7 @@ def report(old: dict, new: dict) -> str:
                        ("hook runs before a call, by tool", "hook_runs_before_a_call"), ("first request, tokens", "first_request_tokens"), ("skills listed", "skills"), ("agent types listed", "agents"),
                        ("plugins loaded", "plugins")):
         rows.append("| | %s | | | %s | %s |" % (label, old[key], new[key]))
-    rows.append("\nResult: %s" % ("the same refusals both ways" if same(old, new) else "DIFFERENT, read the rows above"))
+    rows.append("\nResult: %s" % ("the same refusals both ways" if same(old, new) else "DIFFERENT or not tried, read the rows above"))
     return "\n".join(rows) + "\n"
 
 

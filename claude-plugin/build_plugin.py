@@ -8,7 +8,8 @@ commit, skills from this repository's commit and from the tools commit. Uncommit
 
 The result is a local marketplace: ``<out>/.claude-plugin/marketplace.json`` lists the one plugin ``<out>/<name>/``, and
 ``<out>/build.json`` records the two commits and a hash of every file. ``--check`` builds again beside the folder and
-names every file that differs, so a hand edit or a newer commit shows as drift.
+names every file that differs, so a hand edit or a newer commit shows as drift. A build replaces only an earlier build of
+the same plugin: a folder with anything else in it is refused and left as it is.
 
     python claude-plugin/build_plugin.py --fetch    # build claude-plugin/built/ from what the server has now
     python claude-plugin/build_plugin.py --check    # exit 1 and the differing files when the folder is stale or edited
@@ -152,12 +153,36 @@ def build(args: argparse.Namespace, out: Path) -> None:
                                     "files": snapshot(out)})
 
 
+def refuse_foreign(out: Path, name: str) -> None:
+    """Raises unless ``out`` is missing, empty or an earlier build of plugin ``name`` with nothing added to it."""
+    if not out.exists() or (out.is_dir() and not any(out.iterdir())):
+        return
+    try:
+        record = json.loads((out / "build.json").read_text(encoding="utf-8"))
+        ours = set(record["files"]) | {"build.json"} if record["plugin"] == name else None
+    except (OSError, ValueError, KeyError, TypeError):
+        ours = None
+    if ours is None:
+        raise BuildError("%s is not an earlier build of %s; it was left as it is, choose another --out" % (out, name))
+    foreign = sorted(path for p in out.rglob("*") if (p.is_symlink() or not p.is_dir()) and p.suffix != ".pyc"
+                     and (path := str(p.relative_to(out))) not in ours)
+    if foreign:
+        raise BuildError("%s holds files that the build did not make; it was left as it is, move them out first: %s%s"
+                         % (out, ", ".join(foreign[:5]), " and %d more" % (len(foreign) - 5) if len(foreign) > 5 else ""))
+
+
 def replace(fresh: Path, out: Path) -> None:
-    """``fresh`` takes the place of ``out``. A hook that starts between the two renames fails, and a failed guard refuses."""
+    """``fresh`` takes the place of ``out``. A hook that starts between the two renames fails, and a failed guard refuses.
+    When the second rename fails, the earlier build goes back to its place."""
     old = fresh.with_name(fresh.name + ".old")
     if out.exists():
         out.rename(old)
-    fresh.rename(out)
+    try:
+        fresh.rename(out)
+    except OSError:
+        if old.exists():
+            old.rename(out)
+        raise
     shutil.rmtree(old, ignore_errors=True)
 
 
@@ -198,6 +223,7 @@ def main(argv: list[str] | None = None) -> int:
             differs = drift(fresh, out)
             print("\n".join(differs) if differs else "%s is the build of %s" % (out, record["version"]))
             return 1 if differs else 0
+        refuse_foreign(out, args.name)
         replace(fresh, out)
         print("built %s %s (tools commit of %s): %d files in %s"
               % (args.name, record["version"], record["sources"]["tools_committed"], len(record["files"]), out))

@@ -166,6 +166,20 @@ class CompareStartsTests(unittest.TestCase):
         self.calls.append({"hook": "late_guard.py", "tool": "Bash", "input": {"command": "never asked"}, "refuse": True})
         self.assertFalse(compare_starts.same(self.read(), self.read()))
 
+    def test_a_guard_whose_samples_name_no_tool_is_named_and_there_is_no_pass(self) -> None:
+        by_command = [{"answer": "deny", "command_from": ["cases.py", "BAD"]}, {"answer": "", "command_from": ["cases.py", "GOOD"]}]
+        samples = {"value_guard.py": by_command, **SAMPLES, "wait_guard.py": [*SAMPLES["wait_guard.py"], by_command[0]]}
+        self.calls = compare_starts.trial_calls(samples, "/home/w", "wait_guard.py")
+        old, new = self.read(), self.read()
+        self.assertFalse(compare_starts.same(old, new))
+        text = compare_starts.report(old, new)
+        self.assertIn("| 4 | value_guard.py |  | refused | NOT TRIED: its sample names no tool | NOT TRIED: its sample names no tool |", text)
+        self.assertIn("DIFFERENT or not tried", text)
+        self.assertEqual(text.count("NOT TRIED"), 2, "wait_guard.py was tried by its other sample")
+        self.assertIn("Make the 3 tool calls below", compare_starts.order(self.calls, "/home/w"))
+        with self.assertRaises(ValueError):
+            compare_starts.trial_calls(samples, "/home/w", "value_guard.py")
+
     def test_nothing_to_compare_is_not_a_pass(self) -> None:
         self.calls.clear()
         self.assertFalse(compare_starts.same(self.read(), self.read()))

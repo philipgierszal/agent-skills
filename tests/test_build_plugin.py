@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import subprocess
@@ -9,6 +10,10 @@ import unittest
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "claude-plugin" / "build_plugin.py"
+SPEC = importlib.util.spec_from_file_location("build_plugin", SCRIPT)
+assert SPEC and SPEC.loader
+build_plugin = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(build_plugin)
 
 # A tools repository of the shape the build reads: a module that lists the hook files and wires them for a hooks folder.
 LISTER = '''import pathlib
@@ -164,6 +169,57 @@ class BuildPluginTests(unittest.TestCase):
         self.write(half / "half-built.txt", "another run is writing here\n")
         self.assertEqual(self.build("--check").returncode, 0)
         self.assertTrue((half / "half-built.txt").is_file())
+
+    def everything(self) -> dict[str, bytes | None]:
+        """Every path in the output folder with its bytes; None for a folder."""
+        return {str(p.relative_to(self.out)): p.read_bytes() if p.is_file() else None for p in self.out.rglob("*")}
+
+    def refused_and_untouched(self) -> str:
+        before = self.everything()
+        done = self.build()
+        self.assertEqual(done.returncode, 1, done.stdout)
+        self.assertEqual(self.everything(), before)
+        self.assertIn(str(self.out), done.stderr)
+        self.assertEqual(self.leftovers(), [])
+        return done.stderr
+
+    def test_a_folder_that_is_not_an_earlier_build_is_refused_and_stays_as_it_was(self) -> None:
+        self.write(self.out / "notes/unsaved.md", "work nobody committed\n")
+        self.refused_and_untouched()
+        self.write(self.out / "build.json", "[]\n")  # another program's file of the same name
+        self.refused_and_untouched()
+
+    def test_a_build_with_a_foreign_file_in_it_is_refused_with_the_name_of_the_file(self) -> None:
+        plugin = self.built()
+        for foreign in (plugin / "hooks/my_notes.md", plugin / "hooks/__pycache__/my_notes.md"):
+            self.write(foreign, "mine\n")
+            self.assertIn("my_notes.md", self.refused_and_untouched())
+            foreign.unlink()
+        (plugin / "link").symlink_to("nowhere")
+        self.assertIn("demo/link", self.refused_and_untouched())
+
+    def test_a_build_of_another_plugin_is_refused(self) -> None:
+        self.assertEqual(self.build(name="other").returncode, 0)
+        self.refused_and_untouched()
+
+    def test_an_earlier_build_and_an_empty_folder_are_replaced(self) -> None:
+        self.out.mkdir()
+        plugin = self.built()
+        self.write(plugin / "hooks/__pycache__/words.cpython-312.pyc", "bytecode")
+        self.write(self.tools / "scripts/words.py", 'REFUSED = "rm -r"\n')
+        git(self.tools, "commit", "-q", "-am", "the word changed")
+        self.built()
+        self.assertEqual((plugin / "hooks/words.py").read_text(encoding="utf-8"), 'REFUSED = "rm -r"\n')
+        self.assertEqual(self.leftovers(), [])
+
+    def test_the_earlier_build_is_back_in_place_when_the_new_one_cannot_be_moved(self) -> None:
+        self.built()
+        before = self.everything()
+        with self.assertRaises(OSError):
+            build_plugin.replace(self.out.with_name("built.next-gone"), self.out)  # nothing there: the second rename fails
+        self.assertTrue(self.out.is_dir(), "the earlier build is gone from its place")
+        self.assertEqual(self.everything(), before)
+        self.assertEqual(self.leftovers(), [])
 
     def test_git_variables_of_a_hook_do_not_send_the_build_to_another_repository(self) -> None:
         done = self.build(env={**clean_env(), "GIT_DIR": str(self.skills / ".git"), "GIT_WORK_TREE": str(self.skills)})
